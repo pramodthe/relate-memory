@@ -1,0 +1,219 @@
+# The ontology for a personal assistant: which kinds of things and facts
+# the memory may store. Edit this file to change or extend it; no code changes
+# are needed (restart the app to load it).
+#
+# entity_types   kinds of things. base_type is one of PERSON, ORGANIZATION,
+#                LOCATION, EVENT, OBJECT. The description is shown to the
+#                extraction LLM, so write it like instructions for a person
+#                labelling text, including what it is NOT.
+# relationships  allowed facts: (source) -[type]-> (target). source and target
+#                may be one entity type or a list. The extraction LLM may only
+#                use these, and code drops any fact that fits no rule.
+#                single_valued: true means a source has only ONE current
+#                target at a time: a new one ends the old one automatically.
+#                Only for relations where that is always true. Not LOCATED_IN
+#                or RESIDES_AT: places are nested (a hotel is in Kyoto Station
+#                AND in Kyoto; you live in Shinjuku AND in Tokyo), so a new
+#                value would wrongly end a true one.
+#                symmetric: true means the direction doesn't matter: "Anna
+#                SIBLING_OF user" says the same as "user SIBLING_OF Anna".
+
+domain:
+  name: personal
+  description: A personal assistant's memory - people in the user's life, places, plans, likes and health.
+
+entity_types:
+  - label: Person
+    base_type: PERSON
+    description: >
+      A human individual, named by their name ("Anna"). A word for their relation
+      to the user ("sister", "my boss", "my doctor") is not a separate person: it
+      describes the named one ("my sister Anna" is one person, Anna). Only when no
+      name is known ("my sister called") is the relation word the name.
+      The user is a person too, named "user". Not a job title, not an organization.
+  - label: Organization
+    base_type: ORGANIZATION
+    description: >
+      A named company, shop, restaurant chain, school, hospital or other formal group.
+      Not a building or place (use Location), and not a product (use Object).
+  - label: Location
+    base_type: LOCATION
+    description: >
+      A place: a city, country, address, station, hotel, museum, restaurant or landmark.
+      Not a nationality, and not an organization's name used as a company.
+  - label: Event
+    base_type: EVENT
+    description: >
+      Something that happens at a time: a trip, booking, meeting, tour, appointment.
+      Not a recurring habit (that is a preference), and not a bare date.
+  - label: Object
+    base_type: OBJECT
+    description: >
+      A thing: a food, drink, drug, allergen, product, ticket, device or document.
+      Last resort - check the other types first. Not an idea or a feeling.
+
+relationships:
+  # --- people ---------------------------------------------------------------
+  - type: KNOWS
+    source: Person
+    target: Person
+    symmetric: true
+    description: A personal or professional acquaintance, friend or colleague.
+  - type: SIBLING_OF
+    source: Person
+    target: Person
+    symmetric: true
+    description: A brother or sister of the other person.
+  - type: PARENT_OF
+    source: Person
+    target: Person
+    description: A mother or father of the other person.
+  - type: PARTNER_OF
+    source: Person
+    target: Person
+    single_valued: true
+    symmetric: true
+    description: A spouse, husband, wife or romantic partner of the other person.
+  - type: ALIAS_OF
+    source: Person
+    target: Person
+    description: Another name for the same human.
+
+  # --- work and organizations -------------------------------------------------
+  - type: EMPLOYED_BY
+    source: Person
+    target: Organization
+    description: The person currently works for the organization.
+  - type: MEMBER_OF
+    source: Person
+    target: Organization
+    description: The person belongs to the organization without being paid by it.
+  - type: SUBSIDIARY_OF
+    source: Organization
+    target: Organization
+    description: One organization is owned or controlled by the other.
+  - type: PARTNER_WITH
+    source: Organization
+    target: Organization
+    description: Two organizations work together by agreement.
+  - type: HEADQUARTERS_AT
+    source: Organization
+    target: Location
+    single_valued: true
+    description: The organization's main office is at the place.
+
+  # --- things -----------------------------------------------------------------
+  - type: OWNS
+    source: [Person, Organization]
+    target: Object
+    description: Holds the thing as their own.
+  - type: USES
+    source: Person
+    target: Object
+    description: Makes use of the thing, owned or not (e.g. a medication they take).
+
+  # --- places -----------------------------------------------------------------
+  - type: RESIDES_AT
+    source: Person
+    target: Location
+    description: The person lives at the place now.
+  - type: LOCATED_AT
+    source: [Person, Organization, Object, Event]
+    target: Location
+    description: Is physically at the place.
+  - type: LOCATED_IN
+    source: Location
+    target: Location
+    description: A place inside a larger place (a hotel in a city, a city in a country).
+  - type: NEAR
+    source: Location
+    target: Location
+    description: Physically close, within walking distance (also "next to", "attached to").
+
+  # --- events -----------------------------------------------------------------
+  - type: PARTICIPATED_IN
+    source: [Person, Organization]
+    target: Event
+    description: Took part in the event.
+  - type: OCCURRED_AT
+    source: Event
+    target: Location
+    description: The event took (or takes) place there.
+  - type: INVOLVED
+    source: Event
+    target: Object
+    description: The thing featured in the event.
+
+  # --- plans and travel ---------------------------------------------------------
+  - type: VISITED
+    source: Person
+    target: Location
+    description: Has been to the place.
+  - type: PLANS_TO_VISIT
+    source: Person
+    target: Location
+    description: Intends to go to the place.
+  - type: BOOKED
+    source: Person
+    target: [Location, Event, Object, Organization]
+    description: Made a reservation or purchase (a hotel, a tour, a ticket).
+  - type: RECOMMENDED
+    source: Person
+    target: [Location, Organization, Object, Event, Person]
+    description: Suggested it as good to someone.
+
+  # --- likes and health ---------------------------------------------------------
+  - type: LIKES
+    source: Person
+    target: [Location, Organization, Object, Event, Person]
+    description: Enjoys or prefers it.
+  - type: DISLIKES
+    source: Person
+    target: [Location, Organization, Object, Event, Person]
+    description: Does not enjoy it or avoids it.
+  - type: ALLERGIC_TO
+    source: Person
+    target: Object
+    description: Reacts badly to it (a food, drug or substance).
+
+  # --- last resort --------------------------------------------------------------
+  - type: RELATED_TO
+    source: [Person, Organization, Location, Event, Object]
+    target: [Person, Organization, Location, Event, Object]
+    description: A stated connection that no relation above covers. Last resort - check every other relation first.
+
+# Values: facts whose object is a value, not an entity (a time, a date, an
+# amount, a number). Stored on the fact itself:
+#   (subject) -[:SUBJECT_OF]-> (:Fact {type, value, unit})
+# kind is how the value is written and compared:
+#   datetime "2024-03-22 16:30"   date "2024-04-22"
+#   amount   5500 + a currency code (USD)   number 5 + what is counted or measured (engineer, ms)
+# A subject has one current value per type and unit: a new value ends the
+# old one (single_valued, the default), so "the meeting moved to 4:30 PM"
+# replaces 3:00 PM. These types are general (appointments, deadlines, prices,
+# budgets, counts), not made for any one benchmark.
+values:
+  - type: SCHEDULED_AT
+    subject: Event
+    kind: datetime
+    description: When a planned event takes place (a meeting, appointment, call, flight).
+  - type: HAPPENED_ON
+    subject: Event
+    kind: date
+    description: The day a past event took place.
+  - type: DUE_BY
+    subject: [Event, Object]
+    kind: date
+    description: The deadline something must be finished by (a task, application, payment, document).
+  - type: COSTS
+    subject: [Object, Event, Location, Organization]
+    kind: amount
+    description: The price of something (a ticket, a hotel night, a fee, a service).
+  - type: BUDGET
+    subject: [Person, Event, Object]
+    kind: amount
+    description: Money set aside for something (a trip, a project, a purchase, fees).
+  - type: QUANTITY
+    subject: [Person, Organization, Location, Event, Object]
+    kind: number
+    description: A count or measurement, with what is counted or measured as the unit (team of 5 -> 5 engineer, 5 nights -> 5 night, 250 ms response time -> 250 ms).

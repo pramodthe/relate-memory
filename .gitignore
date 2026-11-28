@@ -1,0 +1,26 @@
+# Secrets: your LLM key lives here. Copy .env.example to .env instead.
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Memory files (Relate databases): personal chat memory and test data
+*.rl
+
+
+# Local tool settings
+.claude/
+.DS_Store
+
+# Hackathon drafts (on hold), kept local
+SUBMISSION.md
+
+# Kept on this computer, not in the repo: research notes, the to-do list,
+# the evaluation scripts and their data, the pinned local requirements.
+FUTURE_WORK.md
+RESEARCH.md
+RELATE_NOTES.md
+requirements.txt
+evals/
