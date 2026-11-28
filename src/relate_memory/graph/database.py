@@ -130,10 +130,27 @@ class Database:
 
     def _run_here(self, query: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         # Runs on the worker thread, the only one allowed to use the connection.
-        return [record.data() for record in self._conn.execute(query, params)]
+        return [_plain(record.data()) for record in self._conn.execute(query, params)]
 
     def _run_raw_here(self, query: str, params: dict[str, Any]) -> list[Any]:
         return self._conn.execute(query, params).fetchall()
+
+
+def _plain(value: Any) -> Any:
+    """Turn Relate's `Temporal` values into `datetime`s, at any depth.
+
+    Relate returns a `Temporal` instead of a `datetime` when a time has more
+    than `datetime` can hold: nanoseconds (Linux clocks give them, so
+    `datetime()` does there) or a named time zone. Memory only needs
+    microseconds, so it is converted, and every caller gets a `datetime`.
+    """
+    if isinstance(value, relate.Temporal):
+        return value.to_native()
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_plain(item) for item in value]
+    return value
 
 
 def _close_at_exit(ref: weakref.ref[Database]) -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import threading
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,17 @@ def test_paths(tmp_path, monkeypatch) -> None:
     assert MemoryConfig(":memory:").database_path == ":memory:"
     assert MemoryConfig("m.rl").database_path == str(tmp_path.resolve() / "m.rl")
     assert MemoryConfig("~/m.rl").database_path == str(Path.home() / "m.rl")
+
+
+def test_times_with_nanoseconds_come_back_as_datetimes() -> None:
+    # On Linux, datetime() has nanoseconds, which Relate returns as its own
+    # Temporal type; memory formats times with strftime, so it must get datetimes.
+    db = Database(MemoryConfig(":memory:"))
+    row = db.run("RETURN datetime('2024-03-15T09:05:00.123456789Z') AS t, [datetime('2024-03-15T09:05:00.5Z')] AS ts, "
+                 "{at: datetime('2024-03-15T09:05:00.000000001Z')} AS m")[0]
+    assert isinstance(row["t"], datetime) and f"{row['t']:%Y-%m-%d %H:%M}" == "2024-03-15 09:05"
+    assert isinstance(row["ts"][0], datetime) and isinstance(row["m"]["at"], datetime)
+    db.close()
 
 
 def test_close_twice_and_use_after_close() -> None:
