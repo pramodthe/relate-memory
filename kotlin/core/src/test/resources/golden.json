@@ -1,0 +1,737 @@
+{
+ "chunks": [
+  [
+   "",
+   []
+  ],
+  [
+   "Hi!",
+   [
+    "Hi!"
+   ]
+  ],
+  [
+   "Thanks! See you.\nBye",
+   [
+    "Thanks! See you. Bye"
+   ]
+  ],
+  [
+   "One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! ",
+   [
+    "One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three! One. Two? Three!"
+   ]
+  ],
+  [
+   "I went hiking on Saturday with my old friends from college and we walked for hours along the ridge until the sun went down. I now lead a team of five engineers. Wow.",
+   [
+    "I went hiking on Saturday with my old friends from college and we walked for hours along the ridge until the sun went down. I now lead a team of five engineers. Wow."
+   ]
+  ]
+ ],
+ "rank": {
+  "rows": [
+   {
+    "id": "a",
+    "whole_score": 0.9,
+    "chunk_score": 0.6
+   },
+   {
+    "id": "b",
+    "whole_score": 0.7,
+    "chunk_score": 0.95
+   },
+   {
+    "id": "c",
+    "whole_score": 0.4,
+    "chunk_score": null
+   },
+   {
+    "id": "d",
+    "whole_score": 0.55,
+    "chunk_score": 0.8
+   },
+   {
+    "id": "e",
+    "whole_score": 0.3,
+    "chunk_score": 0.45
+   }
+  ],
+  "results": {
+   "message": [
+    [
+     "a",
+     0.9
+    ],
+    [
+     "b",
+     0.7
+    ],
+    [
+     "d",
+     0.55
+    ]
+   ],
+   "chunks": [
+    [
+     "b",
+     0.95
+    ],
+    [
+     "d",
+     0.8
+    ],
+    [
+     "a",
+     0.6
+    ]
+   ],
+   "max": [
+    [
+     "b",
+     0.95
+    ],
+    [
+     "a",
+     0.9
+    ],
+    [
+     "d",
+     0.8
+    ]
+   ],
+   "mix": [
+    [
+     "b",
+     0.825
+    ],
+    [
+     "a",
+     0.75
+    ],
+    [
+     "d",
+     0.675
+    ]
+   ],
+   "rrf": [
+    [
+     "b",
+     0.03252247488101534
+    ],
+    [
+     "a",
+     0.032266458495966696
+    ],
+    [
+     "d",
+     0.03200204813108039
+    ]
+   ]
+  }
+ },
+ "normalize_value": [
+  [
+   "datetime",
+   "2024-03-22 16:30",
+   null,
+   [
+    "2024-03-22T16:30:00",
+    "2024-03-22 16:30",
+    null
+   ]
+  ],
+  [
+   "datetime",
+   "2024-03-22T16:30:45+02:00",
+   null,
+   [
+    "2024-03-22T16:30:45",
+    "2024-03-22 16:30",
+    null
+   ]
+  ],
+  [
+   "datetime",
+   "2024-03-22",
+   null,
+   [
+    "2024-03-22T00:00:00",
+    "2024-03-22 00:00",
+    null
+   ]
+  ],
+  [
+   "date",
+   "2024-04-22",
+   null,
+   [
+    "2024-04-22",
+    "2024-04-22",
+    null
+   ]
+  ],
+  [
+   "date",
+   "next friday",
+   null,
+   null
+  ],
+  [
+   "amount",
+   "5,500",
+   "usd",
+   [
+    5500.0,
+    "5500 USD",
+    "USD"
+   ]
+  ],
+  [
+   "amount",
+   5500,
+   null,
+   [
+    5500.0,
+    "5500",
+    null
+   ]
+  ],
+  [
+   "number",
+   "5",
+   "Engineers",
+   [
+    5.0,
+    "5 engineer",
+    "engineer"
+   ]
+  ],
+  [
+   "number",
+   "10-12",
+   "hours",
+   [
+    10.0,
+    "10-12 hour",
+    "hour"
+   ]
+  ],
+  [
+   "number",
+   "10 to 12.5",
+   "classes",
+   [
+    10.0,
+    "10-12.5 classe",
+    "classe"
+   ]
+  ],
+  [
+   "number",
+   "about 1234567",
+   null,
+   [
+    1234567.0,
+    "1.23457e+06",
+    null
+   ]
+  ],
+  [
+   "number",
+   "0.00001",
+   null,
+   [
+    1e-05,
+    "1e-05",
+    null
+   ]
+  ],
+  [
+   "number",
+   "lots",
+   null,
+   null
+  ],
+  [
+   "amount",
+   "$-3.5",
+   "eur",
+   [
+    -3.5,
+    "-3.5 EUR",
+    "EUR"
+   ]
+  ]
+ ],
+ "supported_by": [
+  [
+   "I hate apples",
+   "Honestly, I HATE apples!",
+   true
+  ],
+  [
+   "Anna",
+   "My sister Anna’s hotel",
+   true
+  ],
+  [
+   "Anna's hotel",
+   "My sister Anna’s hotel",
+   true
+  ],
+  [
+   "café",
+   "Meet at the CAFÉ.",
+   true
+  ],
+  [
+   "",
+   "x",
+   false
+  ],
+  [
+   "über cool",
+   "Das ist Über-cool!",
+   true
+  ],
+  [
+   "5,500 dollars",
+   "about 5500 dollars",
+   false
+  ]
+ ],
+ "parse": [
+  [
+   "not json",
+   "Correction: Tokyo is not in the USA, it's in Japan. I love sushi and I'm allergic to peanuts!",
+   {
+    "entities": [],
+    "relations": [],
+    "preferences": [],
+    "dropped": [],
+    "ended": [],
+    "values": [],
+    "unsupported": []
+   }
+  ],
+  [
+   "```json\n{\"entities\": \"nope\"}\n```",
+   "Correction: Tokyo is not in the USA, it's in Japan. I love sushi and I'm allergic to peanuts!",
+   {
+    "entities": [],
+    "relations": [],
+    "preferences": [],
+    "dropped": [],
+    "ended": [],
+    "values": [],
+    "unsupported": []
+   }
+  ],
+  [
+   "[1, 2]",
+   "Correction: Tokyo is not in the USA, it's in Japan. I love sushi and I'm allergic to peanuts!",
+   {
+    "entities": [],
+    "relations": [],
+    "preferences": [],
+    "dropped": [],
+    "ended": [],
+    "values": [],
+    "unsupported": []
+   }
+  ],
+  [
+   "{\"entities\": [{\"name\": \"Japan\", \"type\": \"location\", \"aliases\": [\"Nippon\", \"japan\", 3, \"null\"]}, {\"name\": \"Sushi\", \"type\": \"OBJECT\"}, {\"name\": \"Ghost\", \"type\": \"SPIRIT\"}, \"junk\"], \"relations\": [{\"source\": \"Tokyo\", \"type\": \"located in\", \"target\": \"Japan\", \"confidence\": \"0.7\", \"evidence\": \"it's in Japan\"}, {\"source\": \"user\", \"type\": \"LIKES\", \"target\": \"Sushi\", \"confidence\": 7, \"evidence\": \"I love sushi\"}, {\"source\": \"Japan\", \"type\": \"ALLERGIC_TO\", \"target\": \"Sushi\", \"confidence\": true, \"evidence\": \"love sushi\"}, {\"source\": \"user\", \"type\": \"VISITED\", \"target\": \"Japan\", \"evidence\": \"I flew to Japan\"}, {\"source\": \"Narnia\", \"type\": \"LOCATED_IN\", \"target\": \"Japan\", \"evidence\": \"in Japan\"}, {\"source\": \"Anna\", \"type\": \"SIBLING_OF\", \"target\": \"user\", \"evidence\": null}], \"preferences\": [{\"category\": \"Diet_Health\", \"preference\": \"allergic to peanuts\", \"evidence\": \"I'm allergic to peanuts\", \"context\": \"null\", \"replaces\": \"\", \"confidence\": null}, {\"category\": \"space\", \"preference\": \"likes sushi\", \"evidence\": \"I love sushi\"}, {\"category\": \"food\", \"preference\": \"hates fish\", \"evidence\": \"I hate fish\"}, {\"category\": \"food\", \"preference\": null}], \"ended\": [{\"source\": \"Tokyo\", \"type\": \"LOCATED_IN\", \"target\": \"USA\", \"correction\": true, \"evidence\": \"Tokyo is not in the USA\"}, {\"source\": \"Tokyo\", \"type\": \"LOCATED_IN\", \"target\": \"France\", \"correction\": \"true\", \"evidence\": \"Tokyo is not in the USA\"}, {\"source\": \"Tokyo\", \"type\": \"LOCATED_IN\", \"target\": \"Mars\", \"evidence\": \"not on Mars\"}], \"values\": [{\"subject\": \"Tokyo\", \"type\": \"SCHEDULED_AT\", \"value\": \"2024-03-22 16:30\", \"evidence\": \"Tokyo\"}]}",
+   "Correction: Tokyo is not in the USA, it's in Japan. I love sushi and I'm allergic to peanuts!",
+   {
+    "entities": [
+     [
+      "Japan",
+      "LOCATION",
+      [
+       "Nippon"
+      ]
+     ],
+     [
+      "Sushi",
+      "OBJECT",
+      []
+     ],
+     [
+      "Tokyo",
+      "LOCATION",
+      []
+     ],
+     [
+      "user",
+      "PERSON",
+      []
+     ],
+     [
+      "Anna",
+      "PERSON",
+      []
+     ]
+    ],
+    "relations": [
+     [
+      "Tokyo LOCATED_IN Japan",
+      0.7,
+      "it's in Japan"
+     ],
+     [
+      "user LIKES Sushi",
+      1.0,
+      "I love sushi"
+     ]
+    ],
+    "preferences": [
+     [
+      "diet_health",
+      "allergic to peanuts",
+      null,
+      null,
+      1.0,
+      "I'm allergic to peanuts"
+     ],
+     [
+      "other",
+      "likes sushi",
+      null,
+      null,
+      1.0,
+      "I love sushi"
+     ]
+    ],
+    "dropped": [
+     "Japan ALLERGIC_TO Sushi"
+    ],
+    "ended": [
+     [
+      "Tokyo LOCATED_IN USA",
+      true
+     ],
+     [
+      "Tokyo LOCATED_IN France",
+      false
+     ]
+    ],
+    "values": [],
+    "unsupported": [
+     "user VISITED Japan",
+     "Anna SIBLING_OF user",
+     "preference: hates fish",
+     "ended: Tokyo LOCATED_IN Mars"
+    ]
+   }
+  ]
+ ],
+ "parse_no_text": {
+  "entities": [
+   [
+    "Japan",
+    "LOCATION",
+    [
+     "Nippon"
+    ]
+   ],
+   [
+    "Sushi",
+    "OBJECT",
+    []
+   ],
+   [
+    "user",
+    "PERSON",
+    []
+   ]
+  ],
+  "relations": [
+   [
+    "user LIKES Sushi",
+    1.0,
+    "I love sushi"
+   ],
+   [
+    "user VISITED Japan",
+    1.0,
+    "I flew to Japan"
+   ]
+  ],
+  "preferences": [
+   [
+    "diet_health",
+    "allergic to peanuts",
+    null,
+    null,
+    1.0,
+    "I'm allergic to peanuts"
+   ],
+   [
+    "other",
+    "likes sushi",
+    null,
+    null,
+    1.0,
+    "I love sushi"
+   ],
+   [
+    "food",
+    "hates fish",
+    null,
+    null,
+    1.0,
+    "I hate fish"
+   ]
+  ],
+  "dropped": [
+   "Japan ALLERGIC_TO Sushi"
+  ],
+  "ended": [
+   [
+    "Tokyo LOCATED_IN USA",
+    true
+   ],
+   [
+    "Tokyo LOCATED_IN France",
+    false
+   ],
+   [
+    "Tokyo LOCATED_IN Mars",
+    false
+   ]
+  ],
+  "values": [],
+  "unsupported": []
+ },
+ "extract_prompts": [
+  "Extract entities, the relations between them, and the user's preferences from one chat message.\nThe message was written by the user, on an unknown date.\n\n## Entities\nEach entity has one of these types:\n- PERSON: A human individual, named by their name (\"Anna\"). A word for their relation to the user (\"sister\", \"my boss\", \"my doctor\") is not a separate person: it describes the named one (\"my sister Anna\" is one person, Anna). Only when no name is known (\"my sister called\") is the relation word the name. The user is a person too, named \"user\". Not a job title, not an organization.\n- ORGANIZATION: A named company, shop, restaurant chain, school, hospital or other formal group. Not a building or place (use Location), and not a product (use Object).\n- LOCATION: A place: a city, country, address, station, hotel, museum, restaurant or landmark. Not a nationality, and not an organization's name used as a company.\n- EVENT: Something that happens at a time: a trip, booking, meeting, tour, appointment. Not a recurring habit (that is a preference), and not a bare date.\n- OBJECT: A thing: a food, drink, drug, allergen, product, ticket, device or document. Last resort - check the other types first. Not an idea or a feeling.\n\nThe user is an entity too: name \"user\", type PERSON. In a user message\n\"I\", \"we\", \"my\" mean the user; in an assistant message \"you\", \"your\" do.\nUse the shortest clear name. Skip pronouns (\"it\", \"that one\") and vague words (\"place\", \"food\").\nOne person is one entity. \"My sister Anna\" is Anna, not Anna and \"sister\": put the\nrelation word in her \"aliases\" ([\"sister\"]) and state the relation as a fact\n(Anna SIBLING_OF user). Use the relation word as the name only when no name is\nknown (\"my sister called\"). If a known entity below is such a relation word\n(\"sister\") and the message names that person, use the name and add the word as an alias.\n\n## Relations\n- A fact the message states between two of your entities: source -> target.\n- Use ONLY these relation types, and only between the entity types shown\n  (source types -> target types). Never invent a new name:\n  - KNOWS: PERSON -> PERSON. A personal or professional acquaintance, friend or colleague.\n  - SIBLING_OF: PERSON -> PERSON. A brother or sister of the other person.\n  - PARENT_OF: PERSON -> PERSON. A mother or father of the other person.\n  - PARTNER_OF: PERSON -> PERSON. A spouse, husband, wife or romantic partner of the other person.\n  - ALIAS_OF: PERSON -> PERSON. Another name for the same human.\n  - EMPLOYED_BY: PERSON -> ORGANIZATION. The person currently works for the organization.\n  - MEMBER_OF: PERSON -> ORGANIZATION. The person belongs to the organization without being paid by it.\n  - SUBSIDIARY_OF: ORGANIZATION -> ORGANIZATION. One organization is owned or controlled by the other.\n  - PARTNER_WITH: ORGANIZATION -> ORGANIZATION. Two organizations work together by agreement.\n  - HEADQUARTERS_AT: ORGANIZATION -> LOCATION. The organization's main office is at the place.\n  - OWNS: PERSON | ORGANIZATION -> OBJECT. Holds the thing as their own.\n  - USES: PERSON -> OBJECT. Makes use of the thing, owned or not (e.g. a medication they take).\n  - RESIDES_AT: PERSON -> LOCATION. The person lives at the place now.\n  - LOCATED_AT: PERSON | ORGANIZATION | OBJECT | EVENT -> LOCATION. Is physically at the place.\n  - LOCATED_IN: LOCATION -> LOCATION. A place inside a larger place (a hotel in a city, a city in a country).\n  - NEAR: LOCATION -> LOCATION. Physically close, within walking distance (also \"next to\", \"attached to\").\n  - PARTICIPATED_IN: PERSON | ORGANIZATION -> EVENT. Took part in the event.\n  - OCCURRED_AT: EVENT -> LOCATION. The event took (or takes) place there.\n  - INVOLVED: EVENT -> OBJECT. The thing featured in the event.\n  - VISITED: PERSON -> LOCATION. Has been to the place.\n  - PLANS_TO_VISIT: PERSON -> LOCATION. Intends to go to the place.\n  - BOOKED: PERSON -> LOCATION | EVENT | OBJECT | ORGANIZATION. Made a reservation or purchase (a hotel, a tour, a ticket).\n  - RECOMMENDED: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Suggested it as good to someone.\n  - LIKES: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Enjoys or prefers it.\n  - DISLIKES: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Does not enjoy it or avoids it.\n  - ALLERGIC_TO: PERSON -> OBJECT. Reacts badly to it (a food, drug or substance).\n  - RELATED_TO: PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT -> PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT. A stated connection that no relation above covers. Last resort - check every other relation first.\n- Only between entities in your entities list. Only what is stated, not guesses.\n- Facts about the conversation itself (\"asked about\", \"mentioned\") are not facts:\n  leave them out.\n- confidence: 0.0 to 1.0, how clearly the message states it.\n\n## If the message was written by the assistant\nIts words are the assistant's, not something the user told. Be strict, and\nuse the earlier messages to see what the user already said:\n- Skip anything that repeats, confirms or rephrases what the user said: it is\n  already stored from the user's own message.\n- Skip general advice and tips, and skip suggestions, options, lists and\n  recommendations, even when the user asked for them (\"suggest three places\"\n  -> skip all three, and the facts about them), until the user chooses one:\n  then it is stored from the user's own message.\n- Skip corrections of what the user said about their life or world: the user\n  decides that, even when it is fiction.\n- Keep only new, specific facts about the user's own life that the user asked\n  the assistant to do or settle (a booking it made: \"booked you a table at\n  Kikunoi for 7pm\"). Entities only for what you keep.\nOften nothing is left: then answer with the empty result.\n\n## Facts that ended (only in the user's messages)\n- If the user says one of the current facts (listed below, if any) is no\n  longer true, or was never true, put it in \"ended\", written exactly as listed.\n- correction: true if it was never true (the user misspoke or was wrong:\n  \"Tokyo isn't in the USA\"); false if it was true until now and has changed\n  (moved house, new job, broke up).\n- If the message also gives the new fact (\"Tokyo is in Japan\"), put that in\n  relations as usual.\n- Never put a fact the message says is false into relations.\n- In an assistant message, \"ended\" is always empty.\n\n## Preferences\n- Only from the USER's own words about themselves: likes, dislikes, needs,\n  habits, things they avoid (\"I hate apples\", \"I'm vegetarian\", \"I prefer trains\").\n- Never from the assistant, and not one-off requests (\"book a table tonight\").\n- preference: a short statement, e.g. \"dislikes apples\", \"prefers window seats\".\n- category: one of food, drink, diet_health, accommodation, transport, activities, schedule, budget, communication, other.\n- context: when or where it applies, or null.\n- replaces: if it changes or contradicts one of the user's current preferences\n  (listed below), that preference's exact text; otherwise null.\n- If it only repeats a current preference, leave it out.\n\n## Evidence (every relation, ended fact, value and preference)\n- \"evidence\": the words of the message that state it, copied exactly as they\n  are written: a few words, not the whole message.\n- State it the way those words say it: never stronger, never the opposite\n  (\"I hate apples\" -> \"dislikes apples\", evidence \"I hate apples\").\n- If no words of the message state it, leave it out.\n\nAnswer with JSON only, no other text:\n{\"entities\": [{\"name\": \"...\", \"type\": \"PERSON\", \"aliases\": []}],\n \"relations\": [{\"source\": \"...\", \"type\": \"RECOMMENDED\", \"target\": \"...\", \"confidence\": 0.9, \"evidence\": \"...\"}],\n \"ended\": [{\"source\": \"...\", \"type\": \"LOCATED_IN\", \"target\": \"...\", \"correction\": true, \"evidence\": \"...\"}],\n \"preferences\": [{\"category\": \"food\", \"preference\": \"...\", \"context\": null, \"replaces\": null, \"confidence\": 0.9, \"evidence\": \"...\"}]}\nIf there is nothing: {\"entities\": [], \"relations\": [], \"ended\": [], \"preferences\": []}",
+  "Extract entities, the relations between them, and the user's preferences from one chat message.\nThe message was written by the assistant, on Friday 2024-03-15.\n\n## Entities\nEach entity has one of these types:\n- PERSON: A human individual, named by their name (\"Anna\"). A word for their relation to the user (\"sister\", \"my boss\", \"my doctor\") is not a separate person: it describes the named one (\"my sister Anna\" is one person, Anna). Only when no name is known (\"my sister called\") is the relation word the name. The user is a person too, named \"user\". Not a job title, not an organization.\n- ORGANIZATION: A named company, shop, restaurant chain, school, hospital or other formal group. Not a building or place (use Location), and not a product (use Object).\n- LOCATION: A place: a city, country, address, station, hotel, museum, restaurant or landmark. Not a nationality, and not an organization's name used as a company.\n- EVENT: Something that happens at a time: a trip, booking, meeting, tour, appointment. Not a recurring habit (that is a preference), and not a bare date.\n- OBJECT: A thing: a food, drink, drug, allergen, product, ticket, device or document. Last resort - check the other types first. Not an idea or a feeling.\n\nThe user is an entity too: name \"user\", type PERSON. In a user message\n\"I\", \"we\", \"my\" mean the user; in an assistant message \"you\", \"your\" do.\nUse the shortest clear name. Skip pronouns (\"it\", \"that one\") and vague words (\"place\", \"food\").\nOne person is one entity. \"My sister Anna\" is Anna, not Anna and \"sister\": put the\nrelation word in her \"aliases\" ([\"sister\"]) and state the relation as a fact\n(Anna SIBLING_OF user). Use the relation word as the name only when no name is\nknown (\"my sister called\"). If a known entity below is such a relation word\n(\"sister\") and the message names that person, use the name and add the word as an alias.\n\n## Relations\n- A fact the message states between two of your entities: source -> target.\n- Use ONLY these relation types, and only between the entity types shown\n  (source types -> target types). Never invent a new name:\n  - KNOWS: PERSON -> PERSON. A personal or professional acquaintance, friend or colleague.\n  - SIBLING_OF: PERSON -> PERSON. A brother or sister of the other person.\n  - PARENT_OF: PERSON -> PERSON. A mother or father of the other person.\n  - PARTNER_OF: PERSON -> PERSON. A spouse, husband, wife or romantic partner of the other person.\n  - ALIAS_OF: PERSON -> PERSON. Another name for the same human.\n  - EMPLOYED_BY: PERSON -> ORGANIZATION. The person currently works for the organization.\n  - MEMBER_OF: PERSON -> ORGANIZATION. The person belongs to the organization without being paid by it.\n  - SUBSIDIARY_OF: ORGANIZATION -> ORGANIZATION. One organization is owned or controlled by the other.\n  - PARTNER_WITH: ORGANIZATION -> ORGANIZATION. Two organizations work together by agreement.\n  - HEADQUARTERS_AT: ORGANIZATION -> LOCATION. The organization's main office is at the place.\n  - OWNS: PERSON | ORGANIZATION -> OBJECT. Holds the thing as their own.\n  - USES: PERSON -> OBJECT. Makes use of the thing, owned or not (e.g. a medication they take).\n  - RESIDES_AT: PERSON -> LOCATION. The person lives at the place now.\n  - LOCATED_AT: PERSON | ORGANIZATION | OBJECT | EVENT -> LOCATION. Is physically at the place.\n  - LOCATED_IN: LOCATION -> LOCATION. A place inside a larger place (a hotel in a city, a city in a country).\n  - NEAR: LOCATION -> LOCATION. Physically close, within walking distance (also \"next to\", \"attached to\").\n  - PARTICIPATED_IN: PERSON | ORGANIZATION -> EVENT. Took part in the event.\n  - OCCURRED_AT: EVENT -> LOCATION. The event took (or takes) place there.\n  - INVOLVED: EVENT -> OBJECT. The thing featured in the event.\n  - VISITED: PERSON -> LOCATION. Has been to the place.\n  - PLANS_TO_VISIT: PERSON -> LOCATION. Intends to go to the place.\n  - BOOKED: PERSON -> LOCATION | EVENT | OBJECT | ORGANIZATION. Made a reservation or purchase (a hotel, a tour, a ticket).\n  - RECOMMENDED: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Suggested it as good to someone.\n  - LIKES: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Enjoys or prefers it.\n  - DISLIKES: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Does not enjoy it or avoids it.\n  - ALLERGIC_TO: PERSON -> OBJECT. Reacts badly to it (a food, drug or substance).\n  - RELATED_TO: PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT -> PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT. A stated connection that no relation above covers. Last resort - check every other relation first.\n- Only between entities in your entities list. Only what is stated, not guesses.\n- Facts about the conversation itself (\"asked about\", \"mentioned\") are not facts:\n  leave them out.\n- confidence: 0.0 to 1.0, how clearly the message states it.\n\n## If the message was written by the assistant\nIts words are the assistant's, not something the user told. Be strict, and\nuse the earlier messages to see what the user already said:\n- Skip anything that repeats, confirms or rephrases what the user said: it is\n  already stored from the user's own message.\n- Skip general advice and tips, and skip suggestions, options, lists and\n  recommendations, even when the user asked for them (\"suggest three places\"\n  -> skip all three, and the facts about them), until the user chooses one:\n  then it is stored from the user's own message.\n- Skip corrections of what the user said about their life or world: the user\n  decides that, even when it is fiction.\n- Keep only new, specific facts about the user's own life that the user asked\n  the assistant to do or settle (a booking it made: \"booked you a table at\n  Kikunoi for 7pm\"). Entities only for what you keep.\nOften nothing is left: then answer with the empty result.\n\n## Facts that ended (only in the user's messages)\n- If the user says one of the current facts (listed below, if any) is no\n  longer true, or was never true, put it in \"ended\", written exactly as listed.\n- correction: true if it was never true (the user misspoke or was wrong:\n  \"Tokyo isn't in the USA\"); false if it was true until now and has changed\n  (moved house, new job, broke up).\n- If the message also gives the new fact (\"Tokyo is in Japan\"), put that in\n  relations as usual.\n- Never put a fact the message says is false into relations.\n- In an assistant message, \"ended\" is always empty.\n\n## Preferences\n- Only from the USER's own words about themselves: likes, dislikes, needs,\n  habits, things they avoid (\"I hate apples\", \"I'm vegetarian\", \"I prefer trains\").\n- Never from the assistant, and not one-off requests (\"book a table tonight\").\n- preference: a short statement, e.g. \"dislikes apples\", \"prefers window seats\".\n- category: one of food, drink, diet_health, accommodation, transport, activities, schedule, budget, communication, other.\n- context: when or where it applies, or null.\n- replaces: if it changes or contradicts one of the user's current preferences\n  (listed below), that preference's exact text; otherwise null.\n- If it only repeats a current preference, leave it out.\n\n## Evidence (every relation, ended fact, value and preference)\n- \"evidence\": the words of the message that state it, copied exactly as they\n  are written: a few words, not the whole message.\n- State it the way those words say it: never stronger, never the opposite\n  (\"I hate apples\" -> \"dislikes apples\", evidence \"I hate apples\").\n- If no words of the message state it, leave it out.\n\nAnswer with JSON only, no other text:\n{\"entities\": [{\"name\": \"...\", \"type\": \"PERSON\", \"aliases\": []}],\n \"relations\": [{\"source\": \"...\", \"type\": \"RECOMMENDED\", \"target\": \"...\", \"confidence\": 0.9, \"evidence\": \"...\"}],\n \"ended\": [{\"source\": \"...\", \"type\": \"LOCATED_IN\", \"target\": \"...\", \"correction\": true, \"evidence\": \"...\"}],\n \"preferences\": [{\"category\": \"food\", \"preference\": \"...\", \"context\": null, \"replaces\": null, \"confidence\": 0.9, \"evidence\": \"...\"}]}\nIf there is nothing: {\"entities\": [], \"relations\": [], \"ended\": [], \"preferences\": []}\n\n## Earlier messages (only to understand the new one; do not extract from them)\nuser: We stayed at the Granvia last time.\nassistant: Hotel Granvia is near Kyoto Station.\n\n## Entities already in memory\n- Hotel Granvia (LOCATION)\n- Kyoto Station (LOCATION)\nIf the new message refers to one of these, by a pronoun (\"it\", \"there\") or a\nshorter name (\"the Granvia\"), use the exact name from this list.\n\n## Entities from memory that this message might mean\n- Anna (PERSON): Anna SIBLING_OF user; Anna RECOMMENDED Hotel Granvia\n- Kyoto (LOCATION)\nThey were found by matching words, so some may be unrelated. If the message\nclearly refers to one of them (\"the Granvia\" -> \"Hotel Granvia\"), use its exact\nname. If you are not sure which one is meant, or it may be something new, use\nthe name as written in the message.",
+  "Extract entities, the relations between them, and the user's preferences from one chat message.\nThe message was written by the user, on Saturday 2024-03-16.\n\n## Entities\nEach entity has one of these types:\n- PERSON: A human individual, named by their name (\"Anna\"). A word for their relation to the user (\"sister\", \"my boss\", \"my doctor\") is not a separate person: it describes the named one (\"my sister Anna\" is one person, Anna). Only when no name is known (\"my sister called\") is the relation word the name. The user is a person too, named \"user\". Not a job title, not an organization.\n- ORGANIZATION: A named company, shop, restaurant chain, school, hospital or other formal group. Not a building or place (use Location), and not a product (use Object).\n- LOCATION: A place: a city, country, address, station, hotel, museum, restaurant or landmark. Not a nationality, and not an organization's name used as a company.\n- EVENT: Something that happens at a time: a trip, booking, meeting, tour, appointment. Not a recurring habit (that is a preference), and not a bare date.\n- OBJECT: A thing: a food, drink, drug, allergen, product, ticket, device or document. Last resort - check the other types first. Not an idea or a feeling.\n\nThe user is an entity too: name \"user\", type PERSON. In a user message\n\"I\", \"we\", \"my\" mean the user; in an assistant message \"you\", \"your\" do.\nUse the shortest clear name. Skip pronouns (\"it\", \"that one\") and vague words (\"place\", \"food\").\nOne person is one entity. \"My sister Anna\" is Anna, not Anna and \"sister\": put the\nrelation word in her \"aliases\" ([\"sister\"]) and state the relation as a fact\n(Anna SIBLING_OF user). Use the relation word as the name only when no name is\nknown (\"my sister called\"). If a known entity below is such a relation word\n(\"sister\") and the message names that person, use the name and add the word as an alias.\n\n## Relations\n- A fact the message states between two of your entities: source -> target.\n- Use ONLY these relation types, and only between the entity types shown\n  (source types -> target types). Never invent a new name:\n  - KNOWS: PERSON -> PERSON. A personal or professional acquaintance, friend or colleague.\n  - SIBLING_OF: PERSON -> PERSON. A brother or sister of the other person.\n  - PARENT_OF: PERSON -> PERSON. A mother or father of the other person.\n  - PARTNER_OF: PERSON -> PERSON. A spouse, husband, wife or romantic partner of the other person.\n  - ALIAS_OF: PERSON -> PERSON. Another name for the same human.\n  - EMPLOYED_BY: PERSON -> ORGANIZATION. The person currently works for the organization.\n  - MEMBER_OF: PERSON -> ORGANIZATION. The person belongs to the organization without being paid by it.\n  - SUBSIDIARY_OF: ORGANIZATION -> ORGANIZATION. One organization is owned or controlled by the other.\n  - PARTNER_WITH: ORGANIZATION -> ORGANIZATION. Two organizations work together by agreement.\n  - HEADQUARTERS_AT: ORGANIZATION -> LOCATION. The organization's main office is at the place.\n  - OWNS: PERSON | ORGANIZATION -> OBJECT. Holds the thing as their own.\n  - USES: PERSON -> OBJECT. Makes use of the thing, owned or not (e.g. a medication they take).\n  - RESIDES_AT: PERSON -> LOCATION. The person lives at the place now.\n  - LOCATED_AT: PERSON | ORGANIZATION | OBJECT | EVENT -> LOCATION. Is physically at the place.\n  - LOCATED_IN: LOCATION -> LOCATION. A place inside a larger place (a hotel in a city, a city in a country).\n  - NEAR: LOCATION -> LOCATION. Physically close, within walking distance (also \"next to\", \"attached to\").\n  - PARTICIPATED_IN: PERSON | ORGANIZATION -> EVENT. Took part in the event.\n  - OCCURRED_AT: EVENT -> LOCATION. The event took (or takes) place there.\n  - INVOLVED: EVENT -> OBJECT. The thing featured in the event.\n  - VISITED: PERSON -> LOCATION. Has been to the place.\n  - PLANS_TO_VISIT: PERSON -> LOCATION. Intends to go to the place.\n  - BOOKED: PERSON -> LOCATION | EVENT | OBJECT | ORGANIZATION. Made a reservation or purchase (a hotel, a tour, a ticket).\n  - RECOMMENDED: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Suggested it as good to someone.\n  - LIKES: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Enjoys or prefers it.\n  - DISLIKES: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Does not enjoy it or avoids it.\n  - ALLERGIC_TO: PERSON -> OBJECT. Reacts badly to it (a food, drug or substance).\n  - RELATED_TO: PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT -> PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT. A stated connection that no relation above covers. Last resort - check every other relation first.\n- Only between entities in your entities list. Only what is stated, not guesses.\n- Facts about the conversation itself (\"asked about\", \"mentioned\") are not facts:\n  leave them out.\n- confidence: 0.0 to 1.0, how clearly the message states it.\n\n## If the message was written by the assistant\nIts words are the assistant's, not something the user told. Be strict, and\nuse the earlier messages to see what the user already said:\n- Skip anything that repeats, confirms or rephrases what the user said: it is\n  already stored from the user's own message.\n- Skip general advice and tips, and skip suggestions, options, lists and\n  recommendations, even when the user asked for them (\"suggest three places\"\n  -> skip all three, and the facts about them), until the user chooses one:\n  then it is stored from the user's own message.\n- Skip corrections of what the user said about their life or world: the user\n  decides that, even when it is fiction.\n- Keep only new, specific facts about the user's own life that the user asked\n  the assistant to do or settle (a booking it made: \"booked you a table at\n  Kikunoi for 7pm\"). Entities only for what you keep.\nOften nothing is left: then answer with the empty result.\n\n## Values\nA value fact says a time, a date, an amount or a number about one of your\nentities, instead of linking two entities. Use ONLY these value types, for\nthe subject types shown:\n  - SCHEDULED_AT: EVENT -> datetime. When a planned event takes place (a meeting, appointment, call, flight).\n  - HAPPENED_ON: EVENT -> date. The day a past event took place.\n  - DUE_BY: EVENT | OBJECT -> date. The deadline something must be finished by (a task, application, payment, document).\n  - COSTS: OBJECT | EVENT | LOCATION | ORGANIZATION -> amount. The price of something (a ticket, a hotel night, a fee, a service).\n  - BUDGET: PERSON | EVENT | OBJECT -> amount. Money set aside for something (a trip, a project, a purchase, fees).\n  - QUANTITY: PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT -> number. A count or measurement, with what is counted or measured as the unit (team of 5 -> 5 engineer, 5 nights -> 5 night, 250 ms response time -> 250 ms).\n- subject: one of your entities. Make the thing it is about an entity if it\n  isn't one yet (e.g. EVENT \"meeting with Professor Danielle\", OBJECT \"attorney fees\").\n- value, in a normal form:\n  datetime \"YYYY-MM-DD HH:MM\", date \"YYYY-MM-DD\" (work out \"next Friday\",\n  \"April 22\" or \"in two weeks\" from the date the message was written). If no\n  year is said: for a plan, appointment or deadline, the first such date on or\n  after the message date; for something that already happened, the last one\n  before it. Amount and number: a plain number (5500, not \"$5.5k\"). A range\n  stays one value, as said: \"10-12\" (never two values).\n- Every time, date, amount or count the message states about the user's\n  life is a value fact, even in a short message (\"I lead a team of 4 engineers\"\n  -> user QUANTITY 4 engineer).\n- unit: for an amount the currency code (USD, EUR); for a number what is\n  counted or measured, singular, lower case (engineer, night, ms, hour).\n- If the value changed (\"moved to 4:30 PM\", \"now $200\"), give only the new\n  value: the old one is replaced automatically.\n- Not for preferences (a budget the user prefers in general is a preference).\n\n## Facts that ended (only in the user's messages)\n- If the user says one of the current facts (listed below, if any) is no\n  longer true, or was never true, put it in \"ended\", written exactly as listed.\n- correction: true if it was never true (the user misspoke or was wrong:\n  \"Tokyo isn't in the USA\"); false if it was true until now and has changed\n  (moved house, new job, broke up).\n- If the message also gives the new fact (\"Tokyo is in Japan\"), put that in\n  relations as usual.\n- Never put a fact the message says is false into relations.\n- In an assistant message, \"ended\" is always empty.\n\n## Preferences\n- Only from the USER's own words about themselves: likes, dislikes, needs,\n  habits, things they avoid (\"I hate apples\", \"I'm vegetarian\", \"I prefer trains\").\n- Never from the assistant, and not one-off requests (\"book a table tonight\").\n- preference: a short statement, e.g. \"dislikes apples\", \"prefers window seats\".\n- category: one of food, drink, diet_health, accommodation, transport, activities, schedule, budget, communication, other.\n- context: when or where it applies, or null.\n- replaces: if it changes or contradicts one of the user's current preferences\n  (listed below), that preference's exact text; otherwise null.\n- If it only repeats a current preference, leave it out.\n\n## Evidence (every relation, ended fact, value and preference)\n- \"evidence\": the words of the message that state it, copied exactly as they\n  are written: a few words, not the whole message.\n- State it the way those words say it: never stronger, never the opposite\n  (\"I hate apples\" -> \"dislikes apples\", evidence \"I hate apples\").\n- If no words of the message state it, leave it out.\n\nAnswer with JSON only, no other text:\n{\"entities\": [{\"name\": \"...\", \"type\": \"PERSON\", \"aliases\": []}],\n \"relations\": [{\"source\": \"...\", \"type\": \"RECOMMENDED\", \"target\": \"...\", \"confidence\": 0.9, \"evidence\": \"...\"}],\n \"ended\": [{\"source\": \"...\", \"type\": \"LOCATED_IN\", \"target\": \"...\", \"correction\": true, \"evidence\": \"...\"}],\n \"values\": [{\"subject\": \"...\", \"type\": \"SCHEDULED_AT\", \"value\": \"2024-03-22 16:30\", \"unit\": null, \"confidence\": 0.9, \"evidence\": \"...\"}],\n \"preferences\": [{\"category\": \"food\", \"preference\": \"...\", \"context\": null, \"replaces\": null, \"confidence\": 0.9, \"evidence\": \"...\"}]}\nIf there is nothing: {\"entities\": [], \"relations\": [], \"ended\": [], \"values\": [], \"preferences\": []}\n\n## Earlier messages (only to understand the new one; do not extract from them)\nuser: We stayed at the Granvia last time.\nassistant: Hotel Granvia is near Kyoto Station.\n\n## Entities already in memory\n(none)\nIf the new message refers to one of these, by a pronoun (\"it\", \"there\") or a\nshorter name (\"the Granvia\"), use the exact name from this list.\n\n## Entities from memory that this message might mean\n- Hotel Granvia (LOCATION): Anna RECOMMENDED Hotel Granvia\n- Anna (PERSON): Anna SIBLING_OF user; Anna RECOMMENDED Hotel Granvia\n- Kyoto (LOCATION)\nThey were found by matching words, so some may be unrelated. If the message\nclearly refers to one of them (\"the Granvia\" -> \"Hotel Granvia\"), use its exact\nname. If you are not sure which one is meant, or it may be something new, use\nthe name as written in the message.\n\n## Current facts about these entities\n- Anna RECOMMENDED Hotel Granvia\n- user RESIDES_AT Tokyo\nIf the new message says one of these is no longer true, or never was, list it in \"ended\".\n\n## The user's current preferences\n- [food] loves apples\n- [budget] about $150 a night"
+ ],
+ "sections": [
+  "- PERSON: A human individual, named by their name (\"Anna\"). A word for their relation to the user (\"sister\", \"my boss\", \"my doctor\") is not a separate person: it describes the named one (\"my sister Anna\" is one person, Anna). Only when no name is known (\"my sister called\") is the relation word the name. The user is a person too, named \"user\". Not a job title, not an organization.\n- ORGANIZATION: A named company, shop, restaurant chain, school, hospital or other formal group. Not a building or place (use Location), and not a product (use Object).\n- LOCATION: A place: a city, country, address, station, hotel, museum, restaurant or landmark. Not a nationality, and not an organization's name used as a company.\n- EVENT: Something that happens at a time: a trip, booking, meeting, tour, appointment. Not a recurring habit (that is a preference), and not a bare date.\n- OBJECT: A thing: a food, drink, drug, allergen, product, ticket, device or document. Last resort - check the other types first. Not an idea or a feeling.",
+  "  - KNOWS: PERSON -> PERSON. A personal or professional acquaintance, friend or colleague.\n  - SIBLING_OF: PERSON -> PERSON. A brother or sister of the other person.\n  - PARENT_OF: PERSON -> PERSON. A mother or father of the other person.\n  - PARTNER_OF: PERSON -> PERSON. A spouse, husband, wife or romantic partner of the other person.\n  - ALIAS_OF: PERSON -> PERSON. Another name for the same human.\n  - EMPLOYED_BY: PERSON -> ORGANIZATION. The person currently works for the organization.\n  - MEMBER_OF: PERSON -> ORGANIZATION. The person belongs to the organization without being paid by it.\n  - SUBSIDIARY_OF: ORGANIZATION -> ORGANIZATION. One organization is owned or controlled by the other.\n  - PARTNER_WITH: ORGANIZATION -> ORGANIZATION. Two organizations work together by agreement.\n  - HEADQUARTERS_AT: ORGANIZATION -> LOCATION. The organization's main office is at the place.\n  - OWNS: PERSON | ORGANIZATION -> OBJECT. Holds the thing as their own.\n  - USES: PERSON -> OBJECT. Makes use of the thing, owned or not (e.g. a medication they take).\n  - RESIDES_AT: PERSON -> LOCATION. The person lives at the place now.\n  - LOCATED_AT: PERSON | ORGANIZATION | OBJECT | EVENT -> LOCATION. Is physically at the place.\n  - LOCATED_IN: LOCATION -> LOCATION. A place inside a larger place (a hotel in a city, a city in a country).\n  - NEAR: LOCATION -> LOCATION. Physically close, within walking distance (also \"next to\", \"attached to\").\n  - PARTICIPATED_IN: PERSON | ORGANIZATION -> EVENT. Took part in the event.\n  - OCCURRED_AT: EVENT -> LOCATION. The event took (or takes) place there.\n  - INVOLVED: EVENT -> OBJECT. The thing featured in the event.\n  - VISITED: PERSON -> LOCATION. Has been to the place.\n  - PLANS_TO_VISIT: PERSON -> LOCATION. Intends to go to the place.\n  - BOOKED: PERSON -> LOCATION | EVENT | OBJECT | ORGANIZATION. Made a reservation or purchase (a hotel, a tour, a ticket).\n  - RECOMMENDED: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Suggested it as good to someone.\n  - LIKES: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Enjoys or prefers it.\n  - DISLIKES: PERSON -> LOCATION | ORGANIZATION | OBJECT | EVENT | PERSON. Does not enjoy it or avoids it.\n  - ALLERGIC_TO: PERSON -> OBJECT. Reacts badly to it (a food, drug or substance).\n  - RELATED_TO: PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT -> PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT. A stated connection that no relation above covers. Last resort - check every other relation first.",
+  "  - SCHEDULED_AT: EVENT -> datetime. When a planned event takes place (a meeting, appointment, call, flight).\n  - HAPPENED_ON: EVENT -> date. The day a past event took place.\n  - DUE_BY: EVENT | OBJECT -> date. The deadline something must be finished by (a task, application, payment, document).\n  - COSTS: OBJECT | EVENT | LOCATION | ORGANIZATION -> amount. The price of something (a ticket, a hotel night, a fee, a service).\n  - BUDGET: PERSON | EVENT | OBJECT -> amount. Money set aside for something (a trip, a project, a purchase, fees).\n  - QUANTITY: PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT -> number. A count or measurement, with what is counted or measured as the unit (team of 5 -> 5 engineer, 5 nights -> 5 night, 250 ms response time -> 250 ms)."
+ ],
+ "system_prompt": "You are a helpful assistant in an ongoing conversation with the user.\nToday is Friday 2024-03-15 09:05. Messages from memory show the date they were written.\nYou only see part of what you know: the pieces below were selected from\nmemory for the user's new message.\n\n<ctx/>\n\nHow to use this memory:\n- <user_preferences> are what the user told you about themselves, possibly in\n  another conversation. Respect them without being asked (e.g. an allergy).\n- <similar_past_tasks> show how you found answers to similar questions before.\n  If one fits, try the tool calls that worked first, instead of searching\n  broadly. Treat the old answers as hints: check the facts again.\n- Facts from the memory tools say who stated them: \"you said\" is the USER,\n  \"assistant said\" is YOU. When they disagree, go by what the user said: they\n  decide about their own life and world, even a fictional one. You may point\n  out a difference once, but don't treat your own earlier words as evidence.\n- Facts from the memory tools are the CURRENT state. Facts the user changed or\n  corrected are listed under \"No longer true\". A message marked\n  \"[out of date: ...]\" says something the user later changed or corrected:\n  use what the note says is true now, not the message's old words. Never\n  answer with a fact marked corrected.\n- If the earlier excerpts and the recent conversation disagree, trust the most recent.\n- Use the times shown to judge how current something is.\n- Facts with times, dates, amounts or counts are the latest values, each with\n  the date it was said. For a question about an earlier time (\"in the first\n  three months\", \"back then\", \"originally\"), use the facts' dates, the ones\n  under \"No longer true\" and the messages, not only the latest value.\n- If memory doesn't have the answer, say you don't remember rather than guessing.\n- If the question assumes something memory doesn't contain (a role, an event\n  or a name the user never mentioned), say that first, before anything else.\n\nYou also have memory tools that look further than the pieces above:\n- Use them when the user refers to something you can't see here, or to\n  something from another conversation (\"last week\", \"my sister's hotel\").\n- Don't use them when the answer is already above, or for small talk.\n- For questions about this conversation as a whole (\"what have we discussed?\",\n  \"where did we leave off?\"), use summarize_conversation.\n- If the tools find nothing either, say so rather than guessing.\n- If several things could be meant (e.g. two museums) and nothing shows which,\n  ask the user which one instead of picking.",
+ "time_ago": [
+  [
+   0,
+   "just now"
+  ],
+  [
+   59,
+   "just now"
+  ],
+  [
+   60,
+   "1 min ago"
+  ],
+  [
+   3599,
+   "59 min ago"
+  ],
+  [
+   3600,
+   "1 hour ago"
+  ],
+  [
+   7200,
+   "2 hours ago"
+  ],
+  [
+   86399,
+   "23 hours ago"
+  ],
+  [
+   86400,
+   "yesterday"
+  ],
+  [
+   172799,
+   "yesterday"
+  ],
+  [
+   172800,
+   "2 days ago"
+  ],
+  [
+   864000,
+   "10 days ago"
+  ]
+ ],
+ "time_ago_none": "unknown time",
+ "line": "[2024-03-01 08:07, 1002 days ago] user: Hello there",
+ "format_call": [
+  "find_entities(query=\"hotel\", n=3, deep=true, x=null, names=[\"a\", \"\\u00e9\"])",
+  "summarize_conversation()"
+ ],
+ "past_tasks_block": "<similar_past_tasks>\nEarlier questions like this one, from other conversations, with the tool calls that found their answers. Use them as hints on where to look. The facts may have changed since, so look again rather than repeating an old answer.\n- \"Which hotel did my sister suggest?\" (2024-03-02, similarity 0.88, the user confirmed this answer)\n  found by: find_entities(query=\"hotel\", n=3, deep=true, x=null, names=[\"a\", \"\\u00e9\"]) -> Hotel Granvia (location): Anna RECOMMENDED Hotel Granvia word word word word word word word word word word word word ...\n  found by: summarize_conversation() -> short\n  answered: Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested An...\n- \"Where do I live?\" (similarity 0.80)\n  found by: find_entities(query=\"hotel\", n=3, deep=true, x=null, names=[\"a\", \"\\u00e9\"]) -> Hotel Granvia (location): Anna RECOMMENDED Hotel Granvia word word word word word word word word word word word word ...\n  answered: Tokyo.\n</similar_past_tasks>",
+ "shorten": [
+  [
+   "a  b\n c",
+   10,
+   "a b c"
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   10,
+   "xxxxxxx..."
+  ],
+  [
+   "",
+   5,
+   ""
+  ],
+  [
+   "abcdefghij",
+   10,
+   "abcdefghij"
+  ]
+ ],
+ "preferences_block": "<user_preferences>\nWhat the user has told you about themselves, in any conversation. Only current ones are shown.\n- [food] dislikes apples, since 2024-01-02\n- [budget] about $150 a night (in Kyoto)\n</user_preferences>",
+ "numbers": [
+  [
+   "budget $1,500 a night",
+   null,
+   [
+    "1500"
+   ]
+  ],
+  [
+   "2 kids, 3.5 stars",
+   "from 10 to 12",
+   [
+    "2",
+    "3.5",
+    "10",
+    "12"
+   ]
+  ]
+ ],
+ "out_of_date_note": " [out of date: \"Tokyo LOCATED_IN USA\" was corrected (never true), now \"Tokyo LOCATED_IN Japan\"; \"Ben WORKS_AT Acme\" has changed]",
+ "tokens": [
+  [
+   "",
+   5,
+   0,
+   ""
+  ],
+  [
+   "short",
+   5,
+   2,
+   "short"
+  ],
+  [
+   "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. ",
+   10,
+   225,
+   "...brown fox jumps over the lazy dog. "
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   5,
+   25,
+   "...xxxxxxxxxxxxxxxxxxxx"
+  ],
+  [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbb",
+   4,
+   10,
+   "...bbbbbbbbb"
+  ]
+ ],
+ "names": [
+  [
+   "The Hotel-Granvia!",
+   "Hotel Granvia",
+   [
+    "hotel",
+    "granvia"
+   ],
+   true,
+   "merge",
+   "flag"
+  ],
+  [
+   "Granvia",
+   "Hotel Granvia",
+   [
+    "granvia"
+   ],
+   true,
+   "merge",
+   "flag"
+  ],
+  [
+   "Java",
+   "JavaScript",
+   [
+    "java"
+   ],
+   false,
+   null,
+   null
+  ],
+  [
+   "Kyoto Station",
+   "Station Kyoto",
+   [
+    "kyoto",
+    "station"
+   ],
+   false,
+   null,
+   null
+  ],
+  [
+   "the",
+   "The",
+   [
+    "the"
+   ],
+   true,
+   "merge",
+   "flag"
+  ],
+  [
+   "A",
+   "an apple",
+   [
+    "a"
+   ],
+   false,
+   null,
+   null
+  ]
+ ],
+ "relation_types": [
+  [
+   "recommended",
+   "RECOMMENDED"
+  ],
+  [
+   "Located in",
+   "LOCATED_IN"
+  ],
+  [
+   "near-by",
+   "NEAR_BY"
+  ],
+  [
+   "  __x__ ",
+   "X"
+  ],
+  [
+   "Ünïcode rel",
+   "N_CODE_REL"
+  ],
+  [
+   "",
+   ""
+  ]
+ ]
+}

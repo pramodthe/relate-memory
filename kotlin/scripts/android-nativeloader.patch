@@ -1,0 +1,40 @@
+diff --git a/clients/java/src/main/java/ai/relatedb/NativeLoader.java b/clients/java/src/main/java/ai/relatedb/NativeLoader.java
+index 7adb02c..b6c945e 100644
+--- a/clients/java/src/main/java/ai/relatedb/NativeLoader.java
++++ b/clients/java/src/main/java/ai/relatedb/NativeLoader.java
+@@ -49,9 +49,21 @@ final class NativeLoader {
+      */
+     private static final String UNKNOWN_USER_HOME = "?";
+ 
++    /** The library name JNA resolves inside an Android APK's native-lib dir. */
++    static final String ANDROID_LIBRARY_NAME = "relate_ffi";
++
+     private NativeLoader() {
+     }
+ 
++    /**
++     * True on the Android runtime (ART reports {@code java.vm.name} "Dalvik"
++     * and {@code java.vendor} "The Android Project").
++     */
++    static boolean isAndroid() {
++        return "Dalvik".equals(System.getProperty("java.vm.name"))
++                || String.valueOf(System.getProperty("java.vendor")).contains("Android");
++    }
++
+     /**
+      * The library path for {@code Native.load}, resolved in the documented
+      * order. Postcondition of every branch: an absolute, normalised path to
+@@ -64,6 +76,13 @@ final class NativeLoader {
+         if (override != null) {
+             return overridePath(override);
+         }
++        if (isAndroid()) {
++            // On Android the native ships inside the APK
++            // (jniLibs/<abi>/librelate_ffi.so) and is resolved by name in the
++            // app's linker namespace; there is no jar resource to extract and
++            // no writable user.home cache. JNA maps the name to the .so.
++            return ANDROID_LIBRARY_NAME;
++        }
+         NativePlatform platform = NativePlatform.current();
+         String version = version();
+         URL resource = NativeLoader.class.getClassLoader().getResource(platform.resourcePath());

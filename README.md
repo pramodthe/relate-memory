@@ -1,10 +1,15 @@
 # relate-memory
 
+[![tests](https://github.com/pramodthe/relate-memory/actions/workflows/tests.yml/badge.svg)](https://github.com/pramodthe/relate-memory/actions/workflows/tests.yml)
+
 Long-term memory for AI agents, stored as a graph in **one local file**
 ([Relate](https://relatedb.ai), an embedded graph database: no server, no
 account). Give it the conversation; it remembers the people, places and
 things in it, the facts about them **as they change over time**, the user's
 preferences, and how earlier questions were answered.
+
+For **Python** and for **Kotlin on the JVM and Android**: the same design,
+the same Cypher queries and the same prompts, so both behave alike.
 
 ```python
 from relate_memory import Memory
@@ -12,6 +17,12 @@ from relate_memory import Memory
 with Memory("memory.rl") as memory:                      # uses OPENAI_API_KEY
     memory.add("My sister Anna recommended Hotel Granvia in Kyoto.", user_id="alice")
     print(memory.get_context("Which hotel did my sister recommend?", user_id="alice"))
+```
+
+```kotlin
+val memory = Memory.open(path, llm = OpenAICompatibleLLM("gpt-4o-mini", key), embedder = OpenAIEmbedder(apiKey = key))
+memory.add("My sister Anna recommended Hotel Granvia in Kyoto.", userId = "alice")
+println(memory.getContext("Which hotel did my sister recommend?", userId = "alice"))
 ```
 
 What makes it different:
@@ -32,9 +43,11 @@ What makes it different:
   is shown the tool calls that worked (about 25% fewer tool calls in our
   test), and a 👎 keeps a wrong answer from being reused.
 - **Local and simple:** one `.rl` file per memory, each user's memory kept
-  apart, any OpenAI-compatible LLM.
+  apart, any OpenAI-compatible LLM, or your own model (on a phone, too).
 
-## Install
+## Python
+
+### Install
 
 Python 3.10 or newer. From GitHub (no PyPI needed):
 
@@ -53,7 +66,7 @@ Extras: `local` (a local embedding model and exact tokenizer, no
 embeddings API, installs PyTorch), `app` (the Streamlit chat app), `dev`
 (tests).
 
-## Quickstart
+### Quickstart
 
 ```python
 from relate_memory import Memory, OpenAICompatibleLLM, OpenAIEmbedder
@@ -93,7 +106,7 @@ Without code changes, `Memory.from_env()` reads `OPENAI_API_KEY`,
 stays tied to the embedder it was made with (it refuses another one, since
 vectors from two models can't be compared).
 
-## Use it in your agent
+### Use it in your agent
 
 Two ways, both shown in `examples/own_agent.py` and [docs/agent-guide.md](docs/agent-guide.md):
 
@@ -108,7 +121,7 @@ Two ways, both shown in `examples/own_agent.py` and [docs/agent-guide.md](docs/a
 
 Or use the ready-made agent: `memory.agent("alice").handle_turn("chat-1", "Hi!")`.
 
-## API
+### API
 
 | Method | What it does |
 |---|---|
@@ -127,19 +140,39 @@ Or use the ready-made agent: `memory.agent("alice").handle_turn("chat-1", "Hi!")
 Lower-level building blocks (`MemoryClient`, `MemoryWriter`, `MemoryTools`,
 `Agent`) are exported too.
 
-## The chat demo
+## Kotlin and Android
 
-A Streamlit app to chat with an agent that uses this memory, see what each
-turn stored, rate answers, and look at the knowledge graph:
+The same memory as a Kotlin library ([kotlin/](kotlin/)): `suspend`
+functions that run off the main thread, the same API in Kotlin style
+(`add`, `search`, `getContext`, `facts`, `tools`, `recordTurn`,
+`setFeedback`, `knowledgeGraph`...). The LLM and the embedder are small
+interfaces (`ChatModel`, `Embedder`), so an app can plug in an on-device
+model; an OpenAI-compatible client is included.
 
-```bash
-pip install -e ".[local,app]"
-cp .env.example .env            # put your LLM key in .env
-streamlit run demo/chat_app/app.py
-```
+- **JVM** (macOS, Linux, Windows): add the library and Relate's Java client
+  (`ai.relatedb:relate` on Maven Central).
+- **Android** (arm64, Android 12+): Relate has no official Android build
+  yet ([relatedb/relate#957](https://github.com/relatedb/relate/issues/957)),
+  so `kotlin/scripts/build-relate-android.sh` builds it from source (no
+  engine changes). Tested on a Snapdragon 8 Elite phone.
 
-What to try, and how it works: [demo/chat_app/README.md](demo/chat_app/README.md).
-It uses the local embedder and keeps its memory in `memory.rl` in the project folder.
+There is no Maven package yet: build it from this repo. Setup, quickstart
+and how it stays in step with Python: [kotlin/README.md](kotlin/README.md).
+
+## Demos
+
+- **[Streamlit chat](demo/chat_app/)** (Python): chat with an agent that
+  uses this memory, see what each turn stored, rate answers, look at the
+  knowledge graph.
+
+  ```bash
+  pip install -e ".[local,app]"
+  cp .env.example .env            # put your LLM key in .env
+  streamlit run demo/chat_app/app.py
+  ```
+
+- **[Phone chat](demo/android_chat/)** (Android): the same on a phone, with
+  the memory file on the phone and a drawn knowledge graph.
 
 To query a memory file yourself, use the Relate CLI
 ([relatedb.ai](https://relatedb.ai)) read-only (a file has one writer at a
@@ -153,9 +186,13 @@ relate query --database ./memory.rl --read-only \
 ## Tests
 
 ```bash
-pip install -e ".[dev]"
-pytest            # offline: a scripted LLM, a hash embedder, in-memory Relate; about 1 second
+pip install -e ".[dev]" && pytest                # Python: offline (scripted LLM, hash embedder), ~1 s
+cd kotlin && ./gradlew :core:test               # Kotlin: the Python tests ported + parity checks, ~5 s
+cd kotlin && ./gradlew :android:connectedAndroidTest   # the same tests on a connected phone
 ```
+
+The Kotlin parity tests check that Kotlin gives exactly the Python output
+for the same inputs (prompts, parsing, ranking, formatting).
 
 ## How well it works
 
@@ -168,12 +205,32 @@ Measured during development with a real LLM (DeepSeek-V4.1-Flash):
 | Search: rank of the message holding the answer (30 questions) | MRR 0.72, the same as on a Neo4j server, about 6x faster |
 | Repeated kinds of questions, with reasoning memory | about 25% fewer tool calls, same accuracy |
 
-## Learn more
+**Learning facts with an on-device model** is still weak. On a 28-message
+test set (facts F1: how many of the right facts it stored, and nothing
+else), DeepSeek scored 0.95 and a small cloud model (Qwen3-30B-A3B) 0.82;
+on the phone itself, Qwen3.5-4B scored 0.54 and Gemini Nano 0.30. Memory,
+search and preferences work on the phone; for learning facts, a cloud model
+(with names removed, if privacy matters) is the better choice today.
 
-- [docs/agent-guide.md](docs/agent-guide.md): memory in your own agent, three ways
-- [docs/how-it-works.md](docs/how-it-works.md): the graph, facts that change, reasoning memory, storage
-- [examples/](examples/): `quickstart.py` (the example above, runnable) and `own_agent.py` (your own agent loop)
-- [demo/chat_app/](demo/chat_app/): the Streamlit chat app
+## Repository
+
+| Folder | What's in it |
+|---|---|
+| `src/relate_memory/` | the Python package |
+| `tests/` | Python tests |
+| `examples/` | `quickstart.py`, `own_agent.py` |
+| `docs/` | [agent guide](docs/agent-guide.md), [how it works](docs/how-it-works.md) |
+| `kotlin/core/` | the Kotlin library (JVM) and its tests |
+| `kotlin/android/` | the Android library: core + Relate built for Android |
+| `kotlin/scripts/` | build Relate for Android; keep Kotlin in step with Python |
+| `demo/` | the Streamlit and the phone chat demos |
+
+## Contributing
+
+Issues and pull requests are welcome. Please run both test suites, and
+keep the two languages in step: a query or prompt changes in Python, then
+`python kotlin/scripts/export_shared.py` and `python kotlin/scripts/make_golden.py`
+carry it to Kotlin.
 
 ## License
 

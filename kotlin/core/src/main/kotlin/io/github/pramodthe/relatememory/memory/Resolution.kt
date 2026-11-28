@@ -1,0 +1,158 @@
+package io.github.pramodthe.relatememory.memory
+
+import io.github.pramodthe.relatememory.generated.ResolutionCypher as Cypher
+import io.github.pramodthe.relatememory.graph.Database
+
+/**
+ * Two entities that seem to be the same thing.
+ *
+ * @property action "merged" (now one node) or "flagged" (SAME_AS pending, both kept).
+ * @property kept For "merged", the name that remains; for "flagged", one of the two.
+ * @property other For "merged", the name now pointing -[:MERGED_INTO]-> kept.
+ * @property shared The evidence: neighbours both entities had.
+ */
+data class EntityMatch(val action: String, val kept: String, val other: String, val shared: List<String>)
+
+// Leading words that don't change what a name refers to: "the Granvia" = "Granvia".
+private val DETERMINERS = setOf("the", "a", "an")
+private const val MERGE_MIN_SHARED = 2
+private const val FLAG_MIN_SHARED = 1
+private val NAME_WORD = Regex("[a-z0-9]+")
+
+/** Split a name into comparable words: "The Hotel-Granvia!" -> ["hotel", "granvia"]. */
+fun nameWords(name: String): List<String> {
+    val words = NAME_WORD.findAll(name.lowercase()).map { it.value }.toMutableList()
+    while (words.size > 1 && words[0] in DETERMINERS) words.removeAt(0)
+    return words
+}
+
+/**
+ * Is one name inside the other, as whole words, in order and side by side?
+ *
+ * Granvia / Hotel Granvia -> true; Java / JavaScript -> false; Kyoto Station /
+ * Station Kyoto -> false. Containment alone is not proof: [decide] also needs
+ * shared neighbours.
+ */
+fun containsWords(a: String, b: String): Boolean {
+    val (short, long) = listOf(nameWords(a), nameWords(b)).sortedBy { it.size }
+    if (short.isEmpty()) return false
+    return (0..long.size - short.size).any { long.subList(it, it + short.size) == short }
+}
+
+/**
+ * Combine name evidence and graph evidence into one decision.
+ *
+ * @param shared How many neighbours the two have in common, e.g. 3.
+ * @return "merge" if the names contain each other and they share at least 2
+ *     neighbours, "flag" if they share 1, otherwise null (leave them separate).
+ */
+fun decide(a: String, b: String, shared: Int): String? = when {
+    !containsWords(a, b) -> null
+    shared >= MERGE_MIN_SHARED -> "merge"
+    shared >= FLAG_MIN_SHARED -> "flag"
+    else -> null
+}
+
+/** True to keep [a] when merging: the name with more words is more specific; a tie keeps a. */
+fun keepFirst(a: String, b: String): Boolean = nameWords(a).size >= nameWords(b).size
+
+@Suppress("UNCHECKED_CAST")
+private fun Map<String, Any?>.strings(key: String): List<String> = (this[key] as List<Any?>?).orEmpty().map { it.toString() }
+
+/** Turn one FIND_DUPLICATE_CANDIDATES row into a decision, or null to leave the pair alone. */
+internal fun judge(candidate: Map<String, Any?>): EntityMatch? {
+    val a = candidate["a_name"] as String
+    val b = candidate["b_name"] as String
+    val shared = candidate.strings("shared")
+    return when (decide(a, b, shared.size)) {
+        "merge" -> if (keepFirst(a, b)) EntityMatch("merged", a, b, shared) else EntityMatch("merged", b, a, shared)
+        "flag" -> if (candidate["flagged"] == true) null else EntityMatch("flagged", a, b, shared)
+        else -> null
+    }
+}
+
+/**
+ * Decide what to do with a role-word person ("sister") and its named matches.
+ *
+ * @return One "merged" match when exactly one person is named, or one
+ *     "flagged" match per person when several are (skipping pairs already
+ *     flagged). Empty if there is nothing to do.
+ */
+@Suppress("UNCHECKED_CAST")
+internal fun judgeRole(row: Map<String, Any?>): List<EntityMatch> {
+    val evidence = listOf("${row["relation"]} user")
+    val named = (row["named"] as List<Map<String, Any?>>?).orEmpty()
+    val role = row["role"] as String
+    if (named.size == 1) return listOf(EntityMatch("merged", named[0]["name"] as String, role, evidence))
+    return named.filter { it["flagged"] != true }.map { EntityMatch("flagged", it["name"] as String, role, evidence) }
+}
+
+/** Finds duplicate entities in the graph, merges the clear ones, flags the maybes. */
+class EntityResolver(private val db: Database) {
+    /**
+     * Find one user's duplicate entities: merge the clear ones, flag the maybes.
+     *
+     * Role words first ("sister" next to the one named sister, Anna), then
+     * candidate pairs the graph proposes (same type, a shared neighbour
+     * through current facts, not directly related), judged by [decide].
+     * Merges run one at a time, looking again after each. Run it after facts
+     * are saved; it scans all of this user's entities each time.
+     *
+     * @param userId Whose entities to check; other users' are never compared.
+     * @param dryRun True to only report what it would do, changing nothing.
+     * @param symmetric Relation types whose direction doesn't matter, e.g. {"SIBLING_OF"}.
+     * @return What was merged and flagged (or would be). Empty if nothing was found.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun resolveDuplicates(userId: String, dryRun: Boolean = false, symmetric: Collection<String> = emptyList()): List<EntityMatch> {
+        val roleRows = db.run(Cypher.FIND_ROLE_WORD_MATCHES, "user_id" to userId, "symmetric" to symmetric.toList())
+        if (dryRun) {
+            return roleRows.flatMap(::judgeRole) +
+                db.run(Cypher.FIND_DUPLICATE_CANDIDATES, "user_id" to userId).mapNotNull(::judge)
+        }
+
+        // 0. Role words: merge each into its one named match, flag it when there are several.
+        val matches = mutableListOf<EntityMatch>()
+        val mergedRoles = mutableSetOf<String>()
+        for (row in roleRows) {
+            val roleId = row["role_id"] as String
+            if (roleId in mergedRoles) continue
+            val named = row["named"] as List<Map<String, Any?>>
+            for (match in judgeRole(row)) {
+                if (match.action == "merged") {
+                    db.run(Cypher.MERGE_ENTITIES, "keep_id" to named[0]["id"], "old_id" to roleId)
+                    mergedRoles += roleId
+                } else {
+                    val other = named.first { it["name"] == match.kept }
+                    db.run(Cypher.FLAG_SAME_AS, "a_id" to roleId, "b_id" to other["id"], "shared" to match.shared)
+                }
+                matches += match
+            }
+        }
+
+        // 1. Merges, one at a time: each merge changes the graph, so look again after it.
+        var candidates: List<Map<String, Any?>>
+        while (true) {
+            candidates = db.run(Cypher.FIND_DUPLICATE_CANDIDATES, "user_id" to userId)
+            val pair = candidates.firstOrNull { judge(it)?.action == "merged" } ?: break
+            val match = judge(pair)!!
+            val aKept = match.kept == pair["a_name"]
+            db.run(
+                Cypher.MERGE_ENTITIES,
+                "keep_id" to (if (aKept) pair["a_id"] else pair["b_id"]),
+                "old_id" to (if (aKept) pair["b_id"] else pair["a_id"]),
+            )
+            matches += match
+        }
+
+        // 2. Flags, from the last look (nothing left to merge).
+        for (c in candidates) {
+            val match = judge(c)
+            if (match?.action == "flagged") {
+                db.run(Cypher.FLAG_SAME_AS, "a_id" to c["a_id"], "b_id" to c["b_id"], "shared" to c["shared"])
+                matches += match
+            }
+        }
+        return matches
+    }
+}

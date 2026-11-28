@@ -24,3 +24,14 @@ RESEARCH.md
 RELATE_NOTES.md
 requirements.txt
 evals/
+
+# Kotlin build output
+kotlin/.gradle/
+kotlin/.kotlin/
+kotlin/**/build/
+*.so
+kotlin/local.properties
+demo/android_chat/build/
+# Local on-device experiments in the phone demo (not part of the repo)
+demo/android_chat/src/debug/
+demo/android_chat/local.gradle.kts

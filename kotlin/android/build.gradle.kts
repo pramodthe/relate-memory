@@ -1,0 +1,80 @@
+// relate-memory for Android: the :core library plus Relate built for Android.
+//
+// Run scripts/build-relate-android.sh first: it puts librelate_ffi.so and the
+// patched Java client in build/relate/. The tests are the :core tests, run on
+// a phone: ./gradlew :android:connectedAndroidTest
+plugins {
+    id("com.android.library")
+}
+
+val relate = rootProject.layout.buildDirectory.dir("relate").get().asFile
+val coreTests = layout.buildDirectory.dir("coreTests").get().asFile
+
+android {
+    namespace = "io.github.pramodthe.relatememory.android"
+    compileSdk = 37
+
+    defaultConfig {
+        minSdk = 31 // Relate is built for API 31 (Android 12) and newer
+        ndk { abiFilters += listOf("arm64-v8a") } // the only ABI Relate is built for
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    sourceSets {
+        getByName("main") {
+            java.directories += relate.resolve("client/java").path
+            resources.directories += relate.resolve("client/resources").path
+            jniLibs.directories += relate.resolve("jniLibs").path
+        }
+        getByName("androidTest") {
+            kotlin.directories += coreTests.path
+            resources.directories += rootProject.file("core/src/test/resources").path
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    packaging {
+        resources.excludes += listOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/LICENSE*", "META-INF/NOTICE*")
+    }
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+// The :core tests use some of :core's internal functions; let the test code see them.
+val coreBuild = rootProject.file("core/build")
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    if (name.contains("AndroidTest")) {
+        compilerOptions.freeCompilerArgs.add(
+            "-Xfriend-paths=${coreBuild.resolve("libs/core-0.1.0.jar")},${coreBuild.resolve("classes/kotlin/main")}",
+        )
+    }
+}
+
+// The :core tests that make sense on a phone. Left out: StorageTest (starts a
+// second JVM, checks desktop paths), the desktop exit helper, the live test.
+val copyCoreTests = tasks.register<Sync>("copyCoreTests") {
+    from(rootProject.file("core/src/test/kotlin")) {
+        exclude("**/StorageTest.kt", "**/ExitWithoutClose.kt", "**/LiveQuickstartTest.kt")
+    }
+    into(coreTests)
+}
+tasks.named("preBuild") { dependsOn(copyCoreTests) }
+
+dependencies {
+    api(project(":core"))
+    // Relate's Java client (built from source above) calls the engine through JNA.
+    api("net.java.dev.jna:jna:5.19.1@aar")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.23.0") // the client's JSON (as its pom.xml)
+
+    androidTestImplementation(kotlin("test-junit")) // kotlin.test's @Test as JUnit 4, as instrumentation needs
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation(libs.coroutines.core)
+    androidTestImplementation(libs.serialization.json)
+}
