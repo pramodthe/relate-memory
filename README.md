@@ -127,7 +127,7 @@ Or use the ready-made agent: `memory.agent("alice").handle_turn("chat-1", "Hi!")
 Lower-level building blocks (`MemoryClient`, `MemoryWriter`, `MemoryTools`,
 `Agent`) are exported too.
 
-## The chat app
+## The chat demo
 
 A Streamlit app to chat with an agent that uses this memory, see what each
 turn stored, rate answers, and look at the knowledge graph:
@@ -135,15 +135,11 @@ turn stored, rate answers, and look at the knowledge graph:
 ```bash
 pip install -e ".[local,app]"
 cp .env.example .env            # put your LLM key in .env
-streamlit run examples/chat_app.py
+streamlit run demo/chat_app/app.py
 ```
 
-Try: tell it *"My sister Anna recommended Hotel Granvia in Kyoto."* and *"I
-live in Tokyo, which is in the USA."*, then *"Correction: Tokyo is not in the
-USA, it's in Japan."*; start a **New chat** and ask *"Which hotel did my
-sister recommend?"* and *"Which country do I live in?"*; switch **View** to
-**Knowledge graph**. The app uses the local embedder, and keeps its memory in
-`memory.rl` next to it.
+What to try, and how it works: [demo/chat_app/README.md](demo/chat_app/README.md).
+It uses the local embedder and keeps its memory in `memory.rl` in the project folder.
 
 To query a memory file yourself, use the Relate CLI
 ([relatedb.ai](https://relatedb.ai)) read-only (a file has one writer at a
@@ -176,7 +172,8 @@ Measured during development with a real LLM (DeepSeek-V4.1-Flash):
 
 - [docs/agent-guide.md](docs/agent-guide.md): memory in your own agent, three ways
 - [docs/how-it-works.md](docs/how-it-works.md): the graph, facts that change, reasoning memory, storage
-- `examples/`: `own_agent.py` (your own agent loop) and `chat_app.py` (the Streamlit app)
+- [examples/](examples/): `quickstart.py` (the example above, runnable) and `own_agent.py` (your own agent loop)
+- [demo/chat_app/](demo/chat_app/): the Streamlit chat app
 
 ## License
 

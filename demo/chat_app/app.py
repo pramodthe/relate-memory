@@ -1,6 +1,6 @@
 """Chat UI for the memory agent.
 
-Run (from the project folder):  streamlit run examples/chat_app.py
+Run (from the project folder):  streamlit run demo/chat_app/app.py
 
 The sidebar picks a user and one of their conversations. Each user's memory
 is separate: they only ever see their own chats, entities and preferences.
@@ -21,8 +21,8 @@ from relate_memory.memory import MemoryClient, StepRecord, format_call, new_sess
 from relate_memory.providers import HFTokenCounter, LocalEmbedder
 from relate_memory.memory.graph_view import knowledge_graph_html
 
-# The project folder (this file is in examples/): .env and memory.rl live there.
-PROJECT_DIR = Path(__file__).resolve().parent.parent
+# The project folder (this file is in demo/chat_app/): .env and memory.rl live there.
+PROJECT_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_DIR / ".env")
 st.set_page_config(page_title="Relate Memory Chat")
 

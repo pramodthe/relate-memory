@@ -269,7 +269,8 @@ src/relate_memory/          the package (pip install .)
 
     text/chunks.py            a message -> sentence-size pieces for search
 
-examples/                   own_agent.py (memory in your own agent loop), chat_app.py (Streamlit)
+examples/                   small scripts: quickstart.py, own_agent.py (memory in your own agent loop)
+demo/chat_app/              the Streamlit chat app
 docs/                       agent-guide.md, how-it-works.md
 tests/                      offline unit tests (pytest)
 ```
