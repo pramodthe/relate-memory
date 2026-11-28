@@ -107,13 +107,18 @@ class EntityExtractor:
             [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
             temperature=EXTRACTION_TEMPERATURE,
         )
-        found = parse_extraction(reply, self.ontology, text=text)
+        # Entities memory already knows (shown to the LLM above): a fact may use
+        # one without the reply listing it again.
+        known_types = {e.name.lower(): e.type for e in [*(known or []), *(candidates or [])]}
+        found = parse_extraction(reply, self.ontology, text=text, known=known_types)
         if not self.value_facts:
             found.values = []  # switched off: never stored, even if the LLM gives some
         return found
 
 
-def parse_extraction(reply: str, ontology: Ontology, text: str | None = None) -> Extraction:
+def parse_extraction(
+    reply: str, ontology: Ontology, text: str | None = None, known: dict[str, str] | None = None,
+) -> Extraction:
     """Turn the LLM's JSON into objects, skipping anything malformed or not allowed.
 
     LLMs sometimes wrap JSON in ```json fences or add a sentence, so we take
@@ -138,6 +143,9 @@ def parse_extraction(reply: str, ontology: Ontology, text: str | None = None) ->
         ontology: The allowed entity types and facts.
         text: The message the facts were extracted from; None skips the
             evidence check.
+        known: Entities memory already knows, lower-case name -> type, e.g.
+            {"tokyo": "LOCATION"}. A fact may use one of them (or "user")
+            without the reply listing it; it is then added to the entities.
 
     Returns:
         The kept entities, relations, preferences, ended facts and values,
@@ -162,15 +170,20 @@ def parse_extraction(reply: str, ontology: Ontology, text: str | None = None) ->
             aliases = [a for a in (_text(x) for x in item.get("aliases") or [] if isinstance(x, str)) if a]
             entities.append(Entity(name=name, type=kind, aliases=[a for a in aliases if a.lower() != name.lower()]))
 
-    # A relation may only connect entities this same reply listed, and must
-    # fit the ontology: (source type) -[relation]-> (target type). The user
-    # always counts as listed (name "user", a PERSON): the LLM often leaves
-    # out an entity it already knows, and "I joined Google" would lose its fact.
-    if not any(e.name.lower() == "user" for e in entities):
-        mentioned = [_text(i.get(k)) or "" for i in [*_dicts(data.get("relations")), *_dicts(data.get("values"))]
-                     for k in ("source", "target", "subject")]
-        if any(name.lower() == "user" for name in mentioned):
-            entities.append(Entity(name="user", type="PERSON"))
+    # A relation may only connect entities this reply listed or memory already
+    # knows (`known`, and the user: name "user", a PERSON), and must fit the
+    # ontology: (source type) -[relation]-> (target type). The LLM often leaves
+    # out an entity it already knows: "Tokyo is in Japan, not the USA" listed
+    # only Japan, and the new fact about Tokyo was lost. A known entity a fact
+    # uses is added to the entities, so the message is linked to it too.
+    known_types = {"user": "PERSON", **(known or {})}
+    listed = {e.name.lower() for e in entities}
+    for item in [*_dicts(data.get("relations")), *_dicts(data.get("values"))]:
+        for key in ("source", "target", "subject"):
+            name = _text(item.get(key))
+            if name and name.lower() not in listed and name.lower() in known_types:
+                entities.append(Entity(name=name, type=known_types[name.lower()]))
+                listed.add(name.lower())
     type_of = {e.name.lower(): e.type for e in entities}
     relations: list[Relation] = []
     dropped: list[Relation] = []

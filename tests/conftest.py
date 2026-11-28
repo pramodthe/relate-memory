@@ -81,7 +81,8 @@ TOKYO_USA = ("I live in Tokyo, which is in the USA", {
                   fact("Tokyo", "LOCATED_IN", "USA", "Tokyo, which is in the USA")],
 })
 TOKYO_JAPAN = ("Correction: Tokyo is not in the USA", {
-    "entities": [entity("Tokyo", "LOCATION"), entity("Japan", "LOCATION")],
+    # As a real LLM answered: only the NEW entity is listed; Tokyo is already known.
+    "entities": [entity("Japan", "LOCATION")],
     "relations": [fact("Tokyo", "LOCATED_IN", "Japan", "it's in Japan")],
     "ended": [{"source": "Tokyo", "type": "LOCATED_IN", "target": "USA", "correction": True,
                "evidence": "Tokyo is not in the USA"}],

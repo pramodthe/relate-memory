@@ -63,3 +63,20 @@ db.run("CREATE (:X)")
 def test_quote_check(quote, ok) -> None:
     message = "Honestly, I HATE apples! My sister Anna’s favourite hotel is the Granvia."
     assert supported_by(quote, message) is ok
+
+
+def test_a_fact_may_use_a_known_entity_but_not_an_unknown_one() -> None:
+    import json
+
+    from relate_memory.ingestion.extractor import parse_extraction
+    from relate_memory.ontology import load_ontology
+
+    reply = json.dumps({"entities": [{"name": "Japan", "type": "LOCATION"}],
+                        "relations": [{"source": "Tokyo", "type": "LOCATED_IN", "target": "Japan",
+                                       "evidence": "it's in Japan"},
+                                      {"source": "Narnia", "type": "LOCATED_IN", "target": "Japan",
+                                       "evidence": "it's in Japan"}]})
+    text = "Correction: Tokyo is not in the USA, it's in Japan."
+    found = parse_extraction(reply, load_ontology(), text=text, known={"tokyo": "LOCATION"})
+    assert [str(r) for r in found.relations] == ["Tokyo LOCATED_IN Japan"]   # Narnia is unknown
+    assert {e.name for e in found.entities} == {"Japan", "Tokyo"}            # Tokyo linked to the message
