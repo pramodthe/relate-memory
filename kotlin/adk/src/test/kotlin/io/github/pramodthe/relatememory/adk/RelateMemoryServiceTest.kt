@@ -125,7 +125,7 @@ class RelateMemoryServiceTest {
         val (first, second) = turns.map { it!! }
         assertTrue(first.saved.update.relations.any { it.toString().contains("RECOMMENDED") }, "${first.saved.update}")
         assertEquals(listOf("get_entity_relations"), second.calls.map { it.name })
-        assertTrue(second.traceId != null && memory.setFeedback(service.memoryUserId(APP, "alice"), second.traceId!!, "up"))
+        assertTrue(second.traceId != null && memory.setFeedback(service.memoryUserId(APP, "alice"), second.traceId, "up"))
     }
 
     @Test

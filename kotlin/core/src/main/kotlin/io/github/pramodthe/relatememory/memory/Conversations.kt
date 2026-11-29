@@ -364,11 +364,14 @@ class ShortTermMemory(
         val scored = rankCandidates(candidates, mode, minScore ?: this.minScore).take(limit)
         if (scored.isEmpty()) return emptyList()
         val rows = db.run(Cypher.GET_HITS_WITH_NEIGHBOURS, "ids" to scored.map { it.first })
-        return rows.zip(scored).map { (row, pair) ->
+        // Each row gets its own message's score (a message deleted in between has no row).
+        val scoreOf = scored.toMap()
+        return rows.map { row ->
+            val hit = messageFromRow(row["hit"].asRow()!!)
             SearchResult(
-                message = messageFromRow(row["hit"].asRow()!!),
+                message = hit,
                 sessionId = row["session_id"] as String,
-                score = pair.second,
+                score = scoreOf.getValue(hit.id),
                 before = row["before"].asRow()?.let(::messageFromRow),
                 after = row["after"].asRow()?.let(::messageFromRow),
             )

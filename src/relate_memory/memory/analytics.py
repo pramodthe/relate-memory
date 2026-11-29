@@ -291,10 +291,10 @@ def fastrp(
             total = [0.0] * dimensions
             for u, w in graph[v].items():
                 if u != v:
-                    total = [t + w * x for t, x in zip(total, current[u])]
+                    total = [t + w * x for t, x in zip(total, current[u], strict=True)]
             following[v] = _unit([t / degree for t in total]) if degree else total
         current = following
-        result = {v: [r + weight * x for r, x in zip(result[v], current[v])] for v in nodes}
+        result = {v: [r + weight * x for r, x in zip(result[v], current[v], strict=True)] for v in nodes}
     return result
 
 
@@ -317,7 +317,7 @@ def knn(vectors: dict[str, list[float]], k: int = 3, min_similarity: float = 0.0
     found: dict[str, list[tuple[str, float]]] = {v: [] for v in vectors}
     names = sorted(unit)
     for v in names:
-        scores = [(u, sum(a * b for a, b in zip(unit[v], unit[u]))) for u in names if u != v]
+        scores = [(u, sum(a * b for a, b in zip(unit[v], unit[u], strict=True))) for u in names if u != v]
         scores = [(u, s) for u, s in scores if s >= min_similarity]
         found[v] = sorted(scores, key=lambda pair: (-pair[1], pair[0]))[:k]
     return found
@@ -427,7 +427,7 @@ def similar_entities(db: Database, user_id: str, min_similarity: float = 0.8, li
         for b in nodes[i + 1:]:
             if entities[a]["type"] != entities[b]["type"] or b in graph[a]:
                 continue
-            similarity = sum(x * y for x, y in zip(vectors[a], vectors[b]))
+            similarity = sum(x * y for x, y in zip(vectors[a], vectors[b], strict=True))
             if similarity >= min_similarity:
                 shared = sorted(entities[u]["name"] for u in set(graph[a]) & set(graph[b]))
                 pairs.append(SimilarPair(entities[a]["name"], entities[b]["name"], similarity, shared))

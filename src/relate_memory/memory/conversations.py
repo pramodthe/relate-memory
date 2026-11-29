@@ -389,7 +389,7 @@ class ShortTermMemory:
         texts = split_into_chunks(content) or [content]
         return [
             {"text": text, "embedding": vector, "position": i}
-            for i, (text, vector) in enumerate(zip(texts, self._embedder.embed_many(texts)))
+            for i, (text, vector) in enumerate(zip(texts, self._embedder.embed_many(texts), strict=True))
         ]
 
     def add_missing_chunks(self, batch: int = 200) -> int:
@@ -483,13 +483,15 @@ class ShortTermMemory:
         if not scored:
             return []
         rows = self._db.run(cypher.GET_HITS_WITH_NEIGHBOURS, ids=[message_id for message_id, _ in scored])
+        # Each row gets its own message's score (a message deleted in between has no row).
+        score_of = dict(scored)
         return [
             SearchResult(
                 message=message_from_row(row["hit"]),
                 session_id=row["session_id"],
-                score=score,
+                score=score_of[row["hit"]["id"]],
                 before=message_from_row(row["before"]) if row["before"] else None,
                 after=message_from_row(row["after"]) if row["after"] else None,
             )
-            for row, (_, score) in zip(rows, scored)
+            for row in rows
         ]
