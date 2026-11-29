@@ -122,15 +122,17 @@ class MemoryTools:
         """Search past messages by meaning (vector search), each with its neighbours.
 
         Searches this conversation unless all_sessions is true, then all of
-        this user's past conversations (never other users'). Each hit comes with the message before and after
+        this user's past conversations and saved sources (notes, documents,
+        emails; never other users'). Each hit comes with the message before and after
         it, so a reply like "Yes, that one" arrives with its question.
 
         Args:
             query: What to look for, in a few words, e.g. "sister hotel".
-            all_sessions: Search all of this user's conversations, not just this one.
+            all_sessions: Search all of this user's conversations and sources, not just this one.
 
         Returns:
-            One message per line, "[date | session #position] role: text", grouped by
+            One message per line, "[date | session #position] role: text" (for a note
+            or email, its name instead of the role, e.g. `note "Kyoto trip"`), grouped by
             session and in conversation order. A message that states a fact
             the user later changed or corrected ends with "[out of date: ...]".
             Or "No matching messages."
@@ -154,8 +156,10 @@ class MemoryTools:
         self.last_found = True
         ordered = sorted(found.values(), key=lambda item: (item[0], item[1].position))
         ended = entities.ended_facts_stated_in(list(found))
+        who = self._memory.sources.labels(self._user_id, [session for session, _ in ordered])
         return "\n".join(
-            f"[{_date(m)}{session} #{m.position}] {m.role}: {m.content}{out_of_date_note(ended.get(m.id, []))}"
+            f"[{_date(m)}{session} #{m.position}] {who.get(session, m.role)}: {m.content}"
+            + out_of_date_note(ended.get(m.id, []))
             for session, m in ordered
         )
 
@@ -194,7 +198,8 @@ class MemoryTools:
             name: The entity's name, e.g. "Hotel Granvia" or "sister".
 
         Returns:
-            One message per line, oldest first, "[date | session #position] role: text",
+            One message per line, oldest first, "[date | session #position] role: text"
+            (a note or email named instead of the role),
             with "[out of date: ...]" after a message whose facts have since
             ended. Or a hint to use find_entities if no message mentions that name.
         """
@@ -209,8 +214,10 @@ class MemoryTools:
         self.last_found = True
         self.last_facts = [f.id for f in entities.facts_stated_in(ids)]
         ended = entities.ended_facts_stated_in(ids)
+        who = self._memory.sources.labels(self._user_id, [session for session, _ in mentions])
         return "\n".join(
-            f"[{_date(m)}{session} #{m.position}] {m.role}: {m.content}{out_of_date_note(ended.get(m.id, []))}"
+            f"[{_date(m)}{session} #{m.position}] {who.get(session, m.role)}: {m.content}"
+            + out_of_date_note(ended.get(m.id, []))
             for session, m in mentions
         )
 
@@ -232,7 +239,8 @@ class MemoryTools:
         Returns:
             The current facts, one per line, "source TYPE target  (you said
             2x, assistant said 1x)": who stated it and how often ("you" is
-            the user), what the user said first, with ", since DATE". Then,
+            the user and their own notes, "sources" someone else's email or
+            document), what the user said first, with ", since DATE". Then,
             if any, "No longer true:" and the ended facts, each "(from DATE
             until it changed on DATE, now: new fact)" or "(corrected on
             DATE: it was never true)". Or a hint to use find_entities if
@@ -316,6 +324,9 @@ def _who_said(relation: Relation) -> str:
         parts.append(f"you said {relation.user_support}x")
     if relation.assistant_support:
         parts.append(f"assistant said {relation.assistant_support}x")
+    # The rest came from sources someone else wrote (the user's own notes count as "you").
+    if others := relation.support - relation.user_support - relation.assistant_support:
+        parts.append(f"sources said {others}x")
     text = ", ".join(parts) or f"said {relation.support}x"
     return text + (f", since {relation.valid_from:%Y-%m-%d}" if relation.valid_from else "")
 

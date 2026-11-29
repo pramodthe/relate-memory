@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from relate_memory.memory import Entity, EntitySearchResult, Message, Preference, Relation
+from relate_memory.memory import Entity, EntitySearchResult, Message, Preference, Relation, Source
 from relate_memory.ontology import Ontology
 
 # A fixed list, so the same kind of preference always lands in the same
@@ -12,8 +12,23 @@ PREFERENCE_CATEGORIES = (
     "activities", "schedule", "budget", "communication", "other",
 )
 
-EXTRACT_PROMPT = """Extract entities, the relations between them, and the user's preferences from one chat message.
-The message was written by the {role}, on {written_on}.
+# The first lines of EXTRACT_PROMPT ({intro}): what the text is and who wrote it.
+# A chat message, by the user or the assistant.
+CHAT_INTRO = """Extract entities, the relations between them, and the user's preferences from one chat message.
+The message was written by the {role}, on {written_on}."""
+
+# A part of a source the user wrote (a note, their own document): the user's own words.
+USER_SOURCE_INTRO = """Extract entities, the relations between them, and the user's preferences from one part of the user's {kind}{title}.
+The user wrote it, on {written_on}. Read it as a message written by the user: "I", "we", "my" mean the user."""
+
+# A part of a source someone else wrote (an email, a shared document): their words, not the user's.
+OTHER_SOURCE_INTRO = """Extract entities and the relations between them from one part of the {kind}{title} by {author}.
+{author} wrote it, not the user, on {written_on}. Read it as {author}'s words: "I", "we", "my" mean {author},
+an entity of its own named "{author}"; "you" means the user only when it is written to the user.
+Store the facts it states, about anyone. It is neither a user message nor an assistant message:
+"ended" and "preferences" are always empty."""
+
+EXTRACT_PROMPT = """{intro}
 
 ## Entities
 Each entity has one of these types:
@@ -89,6 +104,26 @@ Answer with JSON only, no other text:
  "ended": [{{"source": "...", "type": "LOCATED_IN", "target": "...", "correction": true, "evidence": "..."}}],
 {values_json} "preferences": [{{"category": "food", "preference": "...", "context": null, "replaces": null, "confidence": 0.9, "evidence": "..."}}]}}
 If there is nothing: {{"entities": [], "relations": [], "ended": [],{values_empty} "preferences": []}}{context}"""
+
+def extraction_intro(role: str, written_on: str, source: Source | None = None) -> str:
+    """Return the first lines of the extraction prompt: what the text is and who wrote it.
+
+    Args:
+        role: The message's role: "user" or "assistant" in a chat.
+        written_on: When it was written, e.g. "Monday 2026-09-14" or "an unknown date".
+        source: The source the text is a part of; None for a chat message.
+
+    Returns:
+        The intro for a chat message, a part of the user's own source, or a part of
+        someone else's source (whose words are theirs, not the user's).
+    """
+    if source is None:
+        return CHAT_INTRO.format(role=role, written_on=written_on)
+    title = f' "{source.title}"' if source.title else ""
+    if source.author is None:
+        return USER_SOURCE_INTRO.format(kind=source.kind, title=title, written_on=written_on)
+    return OTHER_SOURCE_INTRO.format(kind=source.kind, title=title, author=source.author, written_on=written_on)
+
 
 # Context added after the instructions. It only helps understand the NEW
 # message ("it", "the Granvia", "I've changed my mind"): nothing is extracted from it.

@@ -6,6 +6,7 @@ import io.github.pramodthe.relatememory.memory.EntitySearchResult
 import io.github.pramodthe.relatememory.memory.Message
 import io.github.pramodthe.relatememory.memory.Preference
 import io.github.pramodthe.relatememory.memory.Relation
+import io.github.pramodthe.relatememory.memory.Source
 import io.github.pramodthe.relatememory.ontology.Ontology
 
 /** The preference categories the extraction may use, e.g. "food". */
@@ -20,6 +21,28 @@ val PREFERENCE_CATEGORIES: List<String> = ExtractionPrompts.PREFERENCE_CATEGORIE
  *
  * @throws IllegalArgumentException If the template names a value that isn't given.
  */
+/**
+ * The first lines of the extraction prompt: what the text is and who wrote it.
+ *
+ * @param role The message's role: "user" or "assistant" in a chat.
+ * @param writtenOn When it was written, e.g. "Monday 2026-09-14" or "an unknown date".
+ * @param source The source the text is a part of; null for a chat message.
+ * @return The intro for a chat message, a part of the user's own source, or a part of
+ *     someone else's source (whose words are theirs, not the user's).
+ */
+internal fun extractionIntro(role: String, writtenOn: String, source: Source? = null): String {
+    if (source == null) return pyFormat(ExtractionPrompts.CHAT_INTRO, mapOf("role" to role, "written_on" to writtenOn))
+    val title = if (source.title != null) " \"${source.title}\"" else ""
+    return if (source.author == null) {
+        pyFormat(ExtractionPrompts.USER_SOURCE_INTRO, mapOf("kind" to source.kind, "title" to title, "written_on" to writtenOn))
+    } else {
+        pyFormat(
+            ExtractionPrompts.OTHER_SOURCE_INTRO,
+            mapOf("kind" to source.kind, "title" to title, "author" to source.author, "written_on" to writtenOn),
+        )
+    }
+}
+
 internal fun pyFormat(template: String, values: Map<String, String>): String {
     val out = StringBuilder(template.length)
     var i = 0

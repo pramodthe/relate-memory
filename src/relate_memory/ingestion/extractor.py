@@ -16,6 +16,7 @@ from typing import Any
 from relate_memory.providers.llm import LLM
 from relate_memory.memory import (
     EndedFact, Entity, EntitySearchResult, Message, Preference, Relation, ValueFact, normalize_relation_type,
+    Source,
 )
 from relate_memory.ontology import Ontology, load_ontology
 
@@ -28,6 +29,7 @@ from .prompts import (
     VALUES_JSON,
     VALUES_SECTION,
     value_types_section,
+    extraction_intro,
 )
 
 
@@ -60,6 +62,10 @@ class Extraction:
     unsupported: list[str] = field(default_factory=list)
 
 
+class EmptyReplyError(RuntimeError):
+    """The extraction LLM sent an empty reply (even "nothing found" is a JSON object)."""
+
+
 class EntityExtractor:
     def __init__(self, llm: LLM, ontology: Ontology | None = None, value_facts: bool = False) -> None:
         self._llm = llm
@@ -79,6 +85,7 @@ class EntityExtractor:
         candidates: list[EntitySearchResult] | None = None,
         facts: list[Relation] | None = None,
         written_at: datetime | None = None,
+        source: Source | None = None,
     ) -> Extraction:
         """Extract from `text`.
 
@@ -90,10 +97,15 @@ class EntityExtractor:
         let the LLM say which one a new preference replaces; `facts` (current
         facts about the entities involved) let it say which fact ended;
         `written_at` (when the message was written) turns "next Friday" into a date.
+        `source` (the note, document or email the text is a part of; None in a
+        chat) says what the text is and whose words they are.
+
+        Raises:
+            LLMError: If the LLM call fails.
+            EmptyReplyError: If the LLM's reply is empty twice.
         """
         prompt = EXTRACT_PROMPT.format(
-            role=role,
-            written_on=f"{written_at:%A %Y-%m-%d}" if written_at else "an unknown date",
+            intro=extraction_intro(role, f"{written_at:%A %Y-%m-%d}" if written_at else "an unknown date", source),
             entity_types=entity_types_section(self.ontology),
             values_section=VALUES_SECTION.format(value_types=value_types_section(self.ontology))
             if self.value_facts else "",
@@ -103,10 +115,15 @@ class EntityExtractor:
             categories=", ".join(PREFERENCE_CATEGORIES),
             context=context_section(earlier or [], known or [], preferences, candidates, facts),
         )
-        reply = self._llm.chat(
-            [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
-            temperature=EXTRACTION_TEMPERATURE,
-        )
+        request = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
+        reply = self._llm.chat(request, temperature=EXTRACTION_TEMPERATURE)
+        # Even "nothing found" is a JSON object, so an empty reply is a failed call
+        # (some providers send one now and then): ask once more, then give up loudly,
+        # so the caller can try again later instead of storing nothing.
+        if not reply.strip():
+            reply = self._llm.chat(request, temperature=EXTRACTION_TEMPERATURE)
+        if not reply.strip():
+            raise EmptyReplyError("the LLM sent an empty reply twice")
         # Entities memory already knows (shown to the LLM above): a fact may use
         # one without the reply listing it again.
         known_types = {e.name.lower(): e.type for e in [*(known or []), *(candidates or [])]}

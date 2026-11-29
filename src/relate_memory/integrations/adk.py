@@ -363,6 +363,8 @@ class RelateMemoryService(BaseMemoryService):
         ids = [h.message.id for h in found.messages]
         ended = client.long_term.entities.ended_facts_stated_in(ids)
         answers = client.reasoning.answer_status(user, ids)
+        # A note's or an email's words are by their source, e.g. 'email "Moving!" from Anna'.
+        sources = client.sources.labels(user, [h.session_id for h in found.messages])
         for hit in found.messages:
             m = hit.message
             answer = answers.get(m.id)
@@ -373,7 +375,7 @@ class RelateMemoryService(BaseMemoryService):
                 note += " [the user confirmed this answer]"
             entries.append(MemoryEntry(
                 id=m.id,
-                author="user" if m.role == "user" else "assistant",
+                author=sources.get(hit.session_id) or ("user" if m.role == "user" else "assistant"),
                 timestamp=m.created_at.isoformat() if m.created_at else None,
                 content=_content(m.content + note),
                 custom_metadata={"session_id": hit.session_id},

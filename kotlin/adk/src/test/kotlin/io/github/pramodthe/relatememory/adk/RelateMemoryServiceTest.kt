@@ -176,6 +176,15 @@ class RelateMemoryServiceTest {
     }
 
     @Test
+    fun searchNamesANoteAsItsAuthor() = withMemory { memory, _ ->
+        val service = RelateMemoryService(memory)
+        val user = service.memoryUserId(APP, "alice")
+        memory.addSource("note-1", "My sister Anna recommended Hotel Granvia.", userId = user, kind = "note", title = "Kyoto")
+        val found = service.searchMemory(APP, "alice", "Hotel Granvia sister").memories
+        assertEquals(listOf("note \"Kyoto\""), found.filter { it.id != null }.map { it.author })
+    }
+
+    @Test
     fun addingASessionAgainSavesOnlyNewMessages() = withMemory { memory, _ ->
         val service = RelateMemoryService(memory)
         val session = sessionOf("user" to "My sister Anna recommended Hotel Granvia in Kyoto.", "assistant" to "Noted.")

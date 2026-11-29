@@ -143,6 +143,7 @@ DETACH DELETE c, m, chunk
 # message (to show as a title).
 LIST_CONVERSATIONS = """
 MATCH (:User {id: $user_id})-[:HAS_CONVERSATION]->(c:Conversation)
+WHERE NOT c:Source  // notes, documents, emails are listed by LIST_SOURCES
 OPTIONAL MATCH (c)-[:FIRST_MESSAGE]->(first:Message)
 RETURN c.session_id AS session_id, first.content AS first_message, c.updated_at AS updated_at
 ORDER BY c.updated_at DESC

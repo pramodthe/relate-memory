@@ -17,6 +17,9 @@ import io.github.pramodthe.relatememory.memory.Message
 import io.github.pramodthe.relatememory.memory.Preference
 import io.github.pramodthe.relatememory.memory.Relation
 import io.github.pramodthe.relatememory.memory.SearchResult
+import io.github.pramodthe.relatememory.memory.SourceRemoval
+import io.github.pramodthe.relatememory.memory.Source
+import io.github.pramodthe.relatememory.memory.SOURCE_SESSION_PREFIX
 import io.github.pramodthe.relatememory.memory.newSessionId
 import io.github.pramodthe.relatememory.memory.outOfDateNote
 import io.github.pramodthe.relatememory.ingestion.ConversationSummarizer
@@ -53,6 +56,23 @@ data class ChatTurn(val role: String, val content: String, val createdAt: Offset
  * @property update What long-term memory learned, and what was not stored and why.
  */
 data class AddResult(val sessionId: String, val messages: List<Message>, val update: MemoryUpdate = MemoryUpdate())
+
+/**
+ * What [Memory.addSource] saved and learned.
+ *
+ * @property source The source as saved (its parts and how many wait to be learned).
+ * @property parts Its new parts (empty when the text didn't change).
+ * @property changed True if the text was new or changed (and so learned from).
+ * @property update What was learned from the parts (empty with extract = false).
+ * @property removed What forgetting the old text took out; null if there was none.
+ */
+data class SourceResult(
+    val source: Source,
+    val parts: List<Message>,
+    val changed: Boolean,
+    val update: MemoryUpdate = MemoryUpdate(),
+    val removed: SourceRemoval? = null,
+)
 
 /**
  * What [Memory.search] found, best first.
@@ -123,6 +143,7 @@ class Memory private constructor(
     ): AddResult = withContext(dispatcher) {
         messages.forEach { require(it.role == "user" || it.role == "assistant") { "message role must be \"user\" or \"assistant\", not '${it.role}'" } }
         val session = sessionId ?: newSessionId()
+        require(!session.startsWith(SOURCE_SESSION_PREFIX)) { "session '$session' holds a source's text: use addSource to change it" }
         val saved = messages.map { client.shortTerm.addMessage(userId, session, it.role, it.content, it.createdAt) }
         val update = if (extract && saved.isNotEmpty()) {
             MemoryWriter(client, llm, userId, ontology = ontology).write(session, saved)
@@ -187,10 +208,12 @@ class Memory private constructor(
             val hits = client.shortTerm.search(userId, query, limit = limit, excludeSessionId = sessionId?.ifEmpty { null })
             if (hits.isNotEmpty()) {
                 val ended = client.longTerm.entities.endedFactsStatedIn(hits.map { it.message.id })
+                // A note's or an email's words are named by their source, e.g. `note "Kyoto trip"`.
+                val sources = client.sources.labels(userId, hits.map { it.sessionId })
                 val lines = hits.map { h ->
                     val m = h.message
                     val day = if (m.createdAt != null) "[${m.createdAt.format(DAY)}] " else ""
-                    "- $day${m.role}: ${m.content}${outOfDateNote(ended[m.id].orEmpty())}"
+                    "- $day${sources[h.sessionId] ?: m.role}: ${m.content}${outOfDateNote(ended[m.id].orEmpty())}"
                 }
                 parts += "<from_other_conversations>\n" + lines.joinToString("\n") + "\n</from_other_conversations>"
             }
@@ -341,6 +364,117 @@ class Memory private constructor(
 
     /** Return the ready-made chat agent for one user; [chat] null uses the memory's LLM. */
     fun agent(userId: String, chat: ChatModel? = null): Agent = Agent(client, chat ?: llm, userId = userId, ontology = ontology)
+
+    // --- sources: notes, documents, emails ------------------------------------------
+
+    /**
+     * Save a note, document or email to memory and learn from it.
+     *
+     * The text is split into parts (paragraphs, at most [partChars] characters
+     * each), saved as the source's messages (searchable by meaning at once),
+     * then learned from one part at a time, as chat messages are: people,
+     * places, things and facts, each fact with the words of the part that
+     * state it, in the same graph as the user's chats.
+     *
+     * Saving the same id again with the same text and author learns nothing
+     * new (only the title, kind and metadata are updated). With new text, what
+     * the old text taught is forgotten first (see [deleteSource]).
+     *
+     * Who wrote it matters: author null means the user did (a note): its words
+     * count as the user's, so it can change or correct facts and add
+     * preferences. With an author ("Anna"), "I" in it is Anna; its facts are
+     * stored, but it never ends a fact or adds a preference of the user.
+     *
+     * @param sourceId The app's own id for it, e.g. "note-42" or "gmail:18c2f0".
+     * @param text Its text. Not limited: a long document is many parts and one LLM call per part.
+     * @param userId Whose memory, e.g. "alice".
+     * @param kind What it is, e.g. "note", "document", "email".
+     * @param title Its title, e.g. "Kyoto trip"; shown with its words.
+     * @param author Who wrote it, e.g. "Anna"; null if the user did.
+     * @param createdAt When it was written; null means now.
+     * @param metadata Small extras kept with it, e.g. mapOf("url" to "https://...").
+     * @param extract False saves it without the LLM; learn later with [learnSource].
+     * @param partChars The most characters in a part, e.g. 1200.
+     * @return The source, its new parts, what was learned, and what forgetting the old
+     *     text took out. `changed` is false when the text was the same.
+     * @throws IllegalArgumentException If the text is blank or kind is empty.
+     * @throws SecurityException If the id belongs to another user.
+     */
+    suspend fun addSource(
+        sourceId: String,
+        text: String,
+        userId: String,
+        kind: String = "document",
+        title: String? = null,
+        author: String? = null,
+        createdAt: OffsetDateTime? = null,
+        metadata: Map<String, String> = emptyMap(),
+        extract: Boolean = true,
+        partChars: Int = 1200,
+    ): SourceResult = withContext(dispatcher) {
+        val saved = client.sources.save(userId, sourceId, text, kind, title, author, createdAt, metadata, partChars)
+        val update = if (extract && saved.parts.isNotEmpty()) learnParts(userId, saved.source, saved.parts) else MemoryUpdate()
+        val source = client.sources.get(userId, sourceId) ?: saved.source
+        SourceResult(source, saved.parts, saved.parts.isNotEmpty(), update, saved.removed)
+    }
+
+    /**
+     * Learn from a source's parts saved with extract = false, in order.
+     *
+     * For apps that learn later or a little at a time (e.g. one part per call
+     * while the app is in the foreground). A part whose LLM call fails stays to
+     * be learned next time.
+     *
+     * @param sourceId e.g. "note-42".
+     * @param userId Whose memory, e.g. "alice".
+     * @param limit The most parts to learn from now, e.g. 1; null for all.
+     * @return What was learned; empty if nothing was waiting.
+     * @throws NoSuchElementException If the user has no source with this id.
+     */
+    suspend fun learnSource(sourceId: String, userId: String, limit: Int? = null): MemoryUpdate = withContext(dispatcher) {
+        val source = client.sources.get(userId, sourceId) ?: throw NoSuchElementException("no source '$sourceId'")
+        learnParts(userId, source, client.sources.pendingParts(userId, sourceId, limit))
+    }
+
+    /** Learn from parts one at a time, marking each learned unless its LLM call failed. */
+    private suspend fun learnParts(userId: String, source: Source, parts: List<Message>): MemoryUpdate {
+        val writer = MemoryWriter(client, llm, userId, ontology = ontology)
+        var total = MemoryUpdate()
+        for (part in parts) {
+            val update = writer.write(source.sessionId, listOf(part))
+            if (update.errors.isEmpty()) client.sources.markLearned(listOf(part.id))
+            total = MemoryUpdate(
+                entities = total.entities + update.entities,
+                relations = total.relations + update.relations,
+                preferenceChanges = total.preferenceChanges + update.preferenceChanges,
+                entityMatches = total.entityMatches + update.entityMatches,
+                errors = total.errors + update.errors,
+                dropped = total.dropped + update.dropped,
+                unsupported = total.unsupported + update.unsupported,
+                endedFacts = total.endedFacts + update.endedFacts,
+            )
+        }
+        return total
+    }
+
+    /**
+     * Delete a source and forget everything that only it taught.
+     *
+     * A fact only it stated is removed; a fact it changed or corrected is
+     * current again (unless something else replaced it too); a preference it
+     * stated is removed and the one it replaced is current again; people,
+     * places and things nothing else mentions are removed (never the user).
+     * Facts other messages also state stay.
+     *
+     * @param sourceId e.g. "note-42".
+     * @param userId Whose memory, e.g. "alice".
+     * @return What was taken out; all zero if there was no such source.
+     */
+    suspend fun deleteSource(sourceId: String, userId: String): SourceRemoval =
+        withContext(dispatcher) { client.sources.delete(userId, sourceId) }
+
+    /** The user's sources, most recently saved first, each with its parts and how many wait to be learned. */
+    suspend fun sources(userId: String): List<Source> = withContext(dispatcher) { client.sources.list(userId) }
 
     /**
      * Delete one conversation: its messages, summary and reasoning traces.

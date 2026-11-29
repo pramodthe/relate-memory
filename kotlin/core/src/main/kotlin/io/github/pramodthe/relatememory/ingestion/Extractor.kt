@@ -7,12 +7,14 @@ import io.github.pramodthe.relatememory.memory.EntitySearchResult
 import io.github.pramodthe.relatememory.memory.Message
 import io.github.pramodthe.relatememory.memory.Preference
 import io.github.pramodthe.relatememory.memory.Relation
+import io.github.pramodthe.relatememory.memory.Source
 import io.github.pramodthe.relatememory.memory.ValueFact
 import io.github.pramodthe.relatememory.memory.normalizeRelationType
 import io.github.pramodthe.relatememory.ontology.Ontology
 import io.github.pramodthe.relatememory.ontology.loadDefaultOntology
 import io.github.pramodthe.relatememory.providers.ChatMessage
 import io.github.pramodthe.relatememory.providers.ChatModel
+import io.github.pramodthe.relatememory.providers.LLMException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -82,6 +84,9 @@ class EntityExtractor(
      * @param candidates Entities from any conversation whose name shares a word with [text].
      * @param facts Current facts about the entities involved, so the LLM can say which one ended.
      * @param writtenAt When the message was written, to turn "next Friday" into a date.
+     * @param source The note, document or email the text is a part of (null in a chat):
+     *     says what the text is and whose words they are.
+     * @throws LLMException If the LLM's reply is empty twice (or the call fails).
      */
     suspend fun extract(
         text: String,
@@ -92,12 +97,17 @@ class EntityExtractor(
         candidates: List<EntitySearchResult>? = null,
         facts: List<Relation>? = null,
         writtenAt: OffsetDateTime? = null,
+        source: Source? = null,
     ): Extraction {
-        val prompt = buildPrompt(role, earlier, known, preferences, candidates, facts, writtenAt)
-        val reply = llm.chat(
-            listOf(ChatMessage("system", prompt), ChatMessage("user", text)),
-            temperature = EXTRACTION_TEMPERATURE,
-        )
+        val prompt = buildPrompt(role, earlier, known, preferences, candidates, facts, writtenAt, source)
+        val request = listOf(ChatMessage("system", prompt), ChatMessage("user", text))
+        // Even "nothing found" is a JSON object, so an empty reply is a failed call
+        // (some providers send one now and then): ask once more, then give up loudly,
+        // so the caller can try again later instead of storing nothing.
+        val reply = llm.chat(request, temperature = EXTRACTION_TEMPERATURE).ifBlank {
+            llm.chat(request, temperature = EXTRACTION_TEMPERATURE)
+        }
+        if (reply.isBlank()) throw LLMException("the LLM sent an empty reply twice")
         // Entities memory already knows (shown to the LLM above): a fact may use
         // one without the reply listing it again.
         val knownTypes = linkedMapOf<String, String>()
@@ -117,9 +127,9 @@ class EntityExtractor(
         candidates: List<EntitySearchResult>? = null,
         facts: List<Relation>? = null,
         writtenAt: OffsetDateTime? = null,
+        source: Source? = null,
     ): String = pyFormat(ExtractionPrompts.EXTRACT_PROMPT, mapOf(
-        "role" to role,
-        "written_on" to (writtenAt?.format(DAY_NAME) ?: "an unknown date"),
+        "intro" to extractionIntro(role, writtenAt?.format(DAY_NAME) ?: "an unknown date", source),
         "entity_types" to entityTypesSection(ontology),
         "values_section" to if (valueFacts) {
             pyFormat(ExtractionPrompts.VALUES_SECTION, mapOf("value_types" to valueTypesSection(ontology)))

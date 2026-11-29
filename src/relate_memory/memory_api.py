@@ -24,13 +24,35 @@ from relate_memory.ingestion import ConversationSummarizer, MemoryUpdate, Memory
 from relate_memory.memory import (
     DuplicatePair, EntityMatch, EntitySearchResult, Message, MemoryClient, Preference, Relation, SearchResult,
     new_session_id, out_of_date_note,
+    Source,
+    SourceRemoval,
 )
+from relate_memory.memory.sources import SESSION_PREFIX as SOURCE_SESSION_PREFIX
 from relate_memory.memory.analytics import GraphAnalysis, SimilarPair, analyze_user, similar_entities
 from relate_memory import viewer
 from relate_memory.ontology import Ontology, load_ontology
 from relate_memory.providers import (
     ChatModel, Embedder, LocalEmbedder, OpenAICompatibleLLM, OpenAIEmbedder, TokenCounter,
 )
+
+
+@dataclass
+class SourceResult:
+    """What add_source saved and learned.
+
+    Attributes:
+        source: The source as saved (its parts and how many wait to be learned).
+        parts: Its new parts (empty when the text didn't change).
+        changed: True if the text was new or changed (and so learned from).
+        update: What was learned from the parts (empty with extract=False).
+        removed: What forgetting the old text took out; None if there was none.
+    """
+
+    source: Source
+    parts: list[Message]
+    changed: bool
+    update: MemoryUpdate
+    removed: SourceRemoval | None = None
 
 
 @dataclass
@@ -171,11 +193,14 @@ class Memory:
             The session, the saved messages, and what was learned.
 
         Raises:
-            ValueError: If a message has no "role" of "user" or "assistant".
+            ValueError: If a message has no "role" of "user" or "assistant", or the
+                session id is a source's ("source:..."; use add_source).
         """
         if isinstance(messages, str):
             messages = [{"role": "user", "content": messages}]
         session_id = session_id or new_session_id()
+        if session_id.startswith(SOURCE_SESSION_PREFIX):
+            raise ValueError(f"session {session_id!r} holds a source's text: use add_source to change it")
         saved = []
         for m in messages:
             if m.get("role") not in ("user", "assistant"):
@@ -251,9 +276,12 @@ class Memory:
             hits = self.client.short_term.search(user_id, query, limit=limit, exclude_session_id=session_id or None)
             if hits:
                 ended = self.client.long_term.entities.ended_facts_stated_in([h.message.id for h in hits])
+                # A note's or an email's words are named by their source, e.g. 'note "Kyoto trip"'.
+                sources = self.client.sources.labels(user_id, [h.session_id for h in hits])
                 lines = [
                     "- " + (f"[{h.message.created_at:%Y-%m-%d}] " if h.message.created_at else "")
-                    + f"{h.message.role}: {h.message.content}{out_of_date_note(ended.get(h.message.id, []))}"
+                    + f"{sources.get(h.session_id, h.message.role)}: {h.message.content}"
+                    + out_of_date_note(ended.get(h.message.id, []))
                     for h in hits
                 ]
                 parts.append("<from_other_conversations>\n" + "\n".join(lines) + "\n</from_other_conversations>")
@@ -488,6 +516,128 @@ class Memory:
         return Agent(self.client, llm or self.llm, user_id=user_id, ontology=self._ontology)
 
     # --- delete ---------------------------------------------------------------
+
+    # --- sources: notes, documents, emails ---------------------------------------
+
+    def add_source(
+        self,
+        source_id: str,
+        text: str,
+        user_id: str,
+        *,
+        kind: str = "document",
+        title: str | None = None,
+        author: str | None = None,
+        created_at: datetime | None = None,
+        metadata: dict[str, Any] | None = None,
+        extract: bool = True,
+        part_chars: int = 1200,
+    ) -> SourceResult:
+        """Save a note, document or email to memory and learn from it.
+
+        The text is split into parts (paragraphs, at most `part_chars`
+        characters each), saved as the source's messages (searchable by
+        meaning at once), then learned from one part at a time, as chat
+        messages are: people, places, things and facts, each fact with the
+        words of the part that state it, in the same graph as the user's chats.
+
+        Saving the same id again with the same text and author learns nothing
+        new (only the title, kind and metadata are updated). With new text,
+        what the old text taught is forgotten first (see delete_source).
+
+        Who wrote it matters: author None means the user did (a note): its
+        words count as the user's, so it can change or correct facts and add
+        preferences. With an author ("Anna"), "I" in it is Anna; its facts are
+        stored, but it never ends a fact or adds a preference of the user.
+
+        Args:
+            source_id: The app's own id for it, e.g. "note-42" or "gmail:18c2f0".
+            text: Its text. Not limited: a long document is many parts and
+                one LLM call per part.
+            user_id: Whose memory, e.g. "alice".
+            kind: What it is, e.g. "note", "document", "email".
+            title: Its title, e.g. "Kyoto trip"; shown with its words.
+            author: Who wrote it, e.g. "Anna"; None if the user did.
+            created_at: When it was written (timezone-aware); None means now.
+            metadata: Small extras kept with it, e.g. {"url": "https://..."}.
+            extract: False saves it without the LLM; learn later with learn_source.
+            part_chars: The most characters in a part, e.g. 1200.
+
+        Returns:
+            The source, its new parts, what was learned, and what forgetting the
+            old text took out. `changed` is False when the text was the same.
+
+        Raises:
+            ValueError: If the text is blank, kind is empty, or the id belongs to another user.
+        """
+        source, parts, removed = self.client.sources.save(
+            user_id, source_id, text, kind=kind, title=title, author=author, created_at=created_at,
+            metadata=metadata, part_chars=part_chars,
+        )
+        update = self._learn_parts(user_id, source, parts) if extract and parts else MemoryUpdate()
+        source = self.client.sources.get(user_id, source_id) or source
+        return SourceResult(source, parts, bool(parts), update, removed)
+
+    def learn_source(self, source_id: str, user_id: str, limit: int | None = None) -> MemoryUpdate:
+        """Learn from a source's parts saved with extract=False, in order.
+
+        For apps that learn later or a little at a time (e.g. one part per
+        call while the app is in the foreground). A part whose LLM call fails
+        stays to be learned next time.
+
+        Args:
+            source_id: e.g. "note-42".
+            user_id: Whose memory, e.g. "alice".
+            limit: The most parts to learn from now, e.g. 1; None for all.
+
+        Returns:
+            What was learned; empty if nothing was waiting.
+
+        Raises:
+            KeyError: If the user has no source with this id.
+        """
+        source = self.client.sources.get(user_id, source_id)
+        if source is None:
+            raise KeyError(f"no source {source_id!r}")
+        return self._learn_parts(user_id, source, self.client.sources.pending_parts(user_id, source_id, limit))
+
+    def _learn_parts(self, user_id: str, source: Source, parts: list[Message]) -> MemoryUpdate:
+        """Learn from parts one at a time, marking each learned unless its LLM call failed."""
+        writer = MemoryWriter(self.client, self.llm, user_id, ontology=self._ontology)
+        total = MemoryUpdate()
+        for part in parts:
+            update = writer.write(source.session_id, [part])
+            if not update.errors:
+                self.client.sources.mark_learned([part.id])
+            for name in vars(total):
+                getattr(total, name).extend(getattr(update, name))
+        return total
+
+    def delete_source(self, source_id: str, user_id: str) -> SourceRemoval:
+        """Delete a source and forget everything that only it taught.
+
+        A fact only it stated is removed; a fact it changed or corrected is
+        current again (unless something else replaced it too); a preference
+        it stated is removed and the one it replaced is current again; people,
+        places and things nothing else mentions are removed (never the user).
+        Facts other messages also state stay.
+
+        Args:
+            source_id: e.g. "note-42".
+            user_id: Whose memory, e.g. "alice".
+
+        Returns:
+            What was taken out; all zero if there was no such source.
+        """
+        return self.client.sources.delete(user_id, source_id)
+
+    def sources(self, user_id: str) -> list[Source]:
+        """Return the user's sources, most recently saved first, each with its parts and how many wait to be learned.
+
+        Returns:
+            The sources; empty if none.
+        """
+        return self.client.sources.list(user_id)
 
     def delete_session(self, user_id: str, session_id: str) -> None:
         """Delete one conversation: its messages, summary and reasoning traces.

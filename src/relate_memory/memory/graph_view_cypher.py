@@ -88,11 +88,12 @@ RETURN p.id AS id, p.category AS category, p.preference AS text, p.context AS co
 ORDER BY p.valid_from, p.id
 """
 
-# The user's chats, oldest first, by their first message.
+# The user's chats and sources (notes, emails...), oldest first, by their first
+# message; a source with its kind, title and author.
 VIEW_CHATS = """
 MATCH (:User {id: $user_id})-[:HAS_CONVERSATION]->(c:Conversation)-[:HAS_MESSAGE]->(m:Message)
-WITH c.session_id AS chat, min(m.created_at) AS first
-RETURN chat, first
+WITH c, min(m.created_at) AS first
+RETURN c.session_id AS chat, first, c:Source AS is_source, c.kind AS kind, c.title AS title, c.author AS author
 ORDER BY first, chat
 """
 

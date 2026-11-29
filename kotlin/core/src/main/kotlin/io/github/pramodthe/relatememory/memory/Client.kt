@@ -38,6 +38,7 @@ class MemoryClient private constructor(
     val shortTerm = ShortTermMemory(db, embedder, tokens, config.searchMinScore)
     val longTerm = LongTermMemory(db, embedder)
     val reasoning = ReasoningMemory(db, embedder)
+    val sources = SourceMemory(db, shortTerm)
 
     /**
      * Build the memory block for the prompt.

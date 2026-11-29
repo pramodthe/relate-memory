@@ -60,7 +60,7 @@ class Relation:
     type: str  # UPPER_SNAKE, e.g. "RECOMMENDED"
     target: str  # entity name, e.g. "Hotel Granvia"
     confidence: float = 1.0  # how sure the extractor was, 0..1
-    support: int = 1  # how many messages have said this (user + assistant)
+    support: int = 1  # how many messages have said this (user, assistant and sources)
     user_support: int = 0  # how many of them were the user's
     assistant_support: int = 0  # how many were the assistant's
     valid_from: datetime | None = None  # when it became current

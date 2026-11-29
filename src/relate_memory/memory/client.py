@@ -26,6 +26,7 @@ from .conversations import ShortTermMemory
 from .entities import EntityMemory
 from .preferences import PreferenceMemory, preferences_block
 from .reasoning import ReasoningMemory, past_tasks_block
+from .sources import SourceMemory
 from .resolution import EntityResolver
 
 
@@ -88,6 +89,7 @@ class MemoryClient:
             self.short_term.add_missing_chunks()
             self.long_term = LongTermMemory(self.db, self.embedder)
             self.reasoning = ReasoningMemory(self.db, self.embedder)
+            self.sources = SourceMemory(self.db, self.short_term)
         except BaseException:
             self.db.close()  # a half-built client must not keep the file locked
             raise

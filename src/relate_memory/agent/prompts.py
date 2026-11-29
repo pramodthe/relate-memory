@@ -14,7 +14,8 @@ How to use this memory:
   If one fits, try the tool calls that worked first, instead of searching
   broadly. Treat the old answers as hints: check the facts again.
 - Facts from the memory tools say who stated them: "you said" is the USER,
-  "assistant said" is YOU. When they disagree, go by what the user said: they
+  "assistant said" is YOU, "sources said" is someone else's email or document
+  (its words are that person's). When they disagree, go by what the user said: they
   decide about their own life and world, even a fictional one. You may point
   out a difference once, but don't treat your own earlier words as evidence.
 - Facts from the memory tools are the CURRENT state. Facts the user changed or
@@ -39,7 +40,8 @@ How to use this memory:
 TOOLS_GUIDE = """
 You also have memory tools that look further than the pieces above:
 - Use them when the user refers to something you can't see here, or to
-  something from another conversation ("last week", "my sister's hotel").
+  something from another conversation or a saved note, document or email
+  ("last week", "my sister's hotel", "the email from Anna").
 - Don't use them when the answer is already above, or for small talk.
 - For questions about this conversation as a whole ("what have we discussed?",
   "where did we leave off?"), use summarize_conversation.

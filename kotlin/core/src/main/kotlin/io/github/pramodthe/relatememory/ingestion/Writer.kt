@@ -9,6 +9,7 @@ import io.github.pramodthe.relatememory.memory.Message
 import io.github.pramodthe.relatememory.memory.Preference
 import io.github.pramodthe.relatememory.memory.PreferenceChange
 import io.github.pramodthe.relatememory.memory.Relation
+import io.github.pramodthe.relatememory.memory.Source
 import io.github.pramodthe.relatememory.ontology.Ontology
 import io.github.pramodthe.relatememory.ontology.loadDefaultOntology
 import io.github.pramodthe.relatememory.providers.ChatModel
@@ -77,8 +78,10 @@ class MemoryWriter(
         val dropped = mutableListOf<Relation>()
         val unsupported = mutableListOf<String>()
         val ended = mutableListOf<EndedFact>()
+        // A source's parts (a note, an email) say so to the extractor, and whose words they are.
+        val source = memory.sources.ofSession(userId, sessionId)
         for (message in messages) {
-            val found = extract(sessionId, message, errors) ?: continue // the LLM call failed (noted in errors)
+            val found = extract(sessionId, message, errors, source) ?: continue // the LLM call failed (noted in errors)
             linked += entities.addMentions(message.id, found.entities)
             val stored = entities.addRelations(message.id, found.relations, ontology.symmetricTypes())
             relations += stored
@@ -112,7 +115,12 @@ class MemoryWriter(
     // means this message adds nothing to long-term memory. The memory reads come
     // first and are not caught: a database error is a bug to see, not a failed
     // extraction.
-    private suspend fun extract(sessionId: String, message: Message, errors: MutableList<String>): Extraction? {
+    private suspend fun extract(
+        sessionId: String,
+        message: Message,
+        errors: MutableList<String>,
+        source: Source? = null,
+    ): Extraction? {
         val (earlier, known) = context(sessionId, message)
         val found = memory.longTerm.entities.search(userId, message.content, limit = candidates)
         val preferences = currentPreferences(message)
@@ -121,6 +129,7 @@ class MemoryWriter(
             extractor.extract(
                 message.content, role = message.role, earlier = earlier, known = known,
                 preferences = preferences, candidates = found, facts = facts, writtenAt = message.createdAt,
+                source = source,
             )
         } catch (error: CancellationException) {
             throw error
@@ -135,7 +144,9 @@ class MemoryWriter(
     // messages can end facts, so only they need them.
     private fun currentFacts(message: Message, candidates: List<EntitySearchResult>, known: List<Entity>): List<Relation> {
         if (message.role != "user") return emptyList()
-        val names = (candidates.map { it.name } + known.map { it.name }).distinct()
+        // The user's own facts too: "I moved to Osaka" ends "user RESIDES_AT Tokyo"
+        // without naming Tokyo, so no name in the message would find that fact.
+        val names = (candidates.map { it.name } + known.map { it.name } + "user").distinct()
         return memory.longTerm.entities.currentFacts(userId, names)
     }
 

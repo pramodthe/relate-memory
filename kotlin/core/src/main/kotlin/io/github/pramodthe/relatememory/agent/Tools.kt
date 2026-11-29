@@ -145,8 +145,9 @@ class MemoryTools(
         lastFound = true
         val ordered = found.values.sortedWith(compareBy({ it.first }, { it.second.position }))
         val ended = entities.endedFactsStatedIn(ids)
+        val who = memory.sources.labels(userId, ordered.map { it.first })
         return ordered.joinToString("\n") { (s, m) ->
-            "[${date(m)}$s #${m.position}] ${m.role}: ${m.content}${outOfDateNote(ended[m.id].orEmpty())}"
+            "[${date(m)}$s #${m.position}] ${who[s] ?: m.role}: ${m.content}${outOfDateNote(ended[m.id].orEmpty())}"
         }
     }
 
@@ -184,8 +185,9 @@ class MemoryTools(
         lastFound = true
         lastFacts = entities.factsStatedIn(ids).mapNotNull { it.id }
         val ended = entities.endedFactsStatedIn(ids)
+        val who = memory.sources.labels(userId, mentions.map { it.first })
         return mentions.joinToString("\n") { (s, m) ->
-            "[${date(m)}$s #${m.position}] ${m.role}: ${m.content}${outOfDateNote(ended[m.id].orEmpty())}"
+            "[${date(m)}$s #${m.position}] ${who[s] ?: m.role}: ${m.content}${outOfDateNote(ended[m.id].orEmpty())}"
         }
     }
 
@@ -287,10 +289,13 @@ class MemoryTools(
 }
 
 /** Who stated a fact, how often and since when, e.g. "you said 1x, since 2023-07-11". */
-private fun whoSaid(relation: Relation): String {
+internal fun whoSaid(relation: Relation): String {
     val parts = mutableListOf<String>()
     if (relation.userSupport > 0) parts += "you said ${relation.userSupport}x"
     if (relation.assistantSupport > 0) parts += "assistant said ${relation.assistantSupport}x"
+    // The rest came from sources someone else wrote (the user's own notes count as "you").
+    val others = relation.support - relation.userSupport - relation.assistantSupport
+    if (others != 0L) parts += "sources said ${others}x"
     val text = parts.joinToString(", ").ifEmpty { "said ${relation.support}x" }
     return text + (relation.validFrom?.let { ", since ${it.format(DAY)}" } ?: "")
 }

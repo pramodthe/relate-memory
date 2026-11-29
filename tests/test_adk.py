@@ -120,6 +120,14 @@ def test_each_user_and_app_keeps_its_own_memory(memory: Memory) -> None:
     assert shared.user_id("any_app", "alice") == "alice"
 
 
+def test_search_names_a_note_as_its_author(memory: Memory) -> None:
+    service = RelateMemoryService(memory)
+    user = service.user_id(APP, "alice")
+    memory.add_source("note-1", "My sister Anna recommended Hotel Granvia.", user_id=user, kind="note", title="Kyoto")
+    found = asyncio.run(service.search_memory(app_name=APP, user_id="alice", query="Hotel Granvia sister"))
+    assert [e.author for e in found.memories if e.id] == ['note "Kyoto"']
+
+
 def session_of(*turns: tuple[str, str]) -> Session:
     """An ADK session with these (author, text) events."""
     events = [Event(invocation_id=f"inv-{i}", author=author, content=types.Content(

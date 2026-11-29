@@ -123,6 +123,19 @@ The same as Python's `Memory`, in Kotlin style:
 | `record_turn`, `set_feedback`, `agent` | `recordTurn`, `setFeedback`, `agent` |
 | `graph_html`, `graph_data` | `graphHtml`, `graphData` (the memory graph viewer) |
 | `duplicates`, `settle_duplicate` | `duplicates`, `settleDuplicate` |
+| `add_source`, `learn_source`, `delete_source`, `sources` | `addSource`, `learnSource`, `deleteSource`, `sources` (notes, documents, emails: see the [main README](../README.md#notes-documents-and-emails)) |
+
+Notes, documents and emails, from your app's own connectors:
+
+```kotlin
+memory.addSource("note-42", noteText, userId = "alice", kind = "note", title = "Kyoto trip")
+memory.addSource("gmail:18c2f0", emailText, userId = "alice", kind = "email", author = "Anna", createdAt = sentAt)
+memory.deleteSource("gmail:18c2f0", userId = "alice")    // forgets what only it taught
+
+// On a phone: save now (searchable at once), learn a part at a time later.
+memory.addSource("doc-7", pdfText, userId = "alice", kind = "document", extract = false)
+memory.learnSource("doc-7", userId = "alice", limit = 1)
+```
 | `delete_session`, `forget`, `close` | `deleteSession`, `forget`, `close` |
 
 ## Memory graph viewer

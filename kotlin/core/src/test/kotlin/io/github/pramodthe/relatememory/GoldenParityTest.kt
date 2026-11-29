@@ -1,6 +1,10 @@
 package io.github.pramodthe.relatememory
 
 import io.github.pramodthe.relatememory.agent.systemPrompt
+import io.github.pramodthe.relatememory.agent.whoSaid
+import io.github.pramodthe.relatememory.memory.splitIntoParts
+import io.github.pramodthe.relatememory.memory.sourceLabel
+import io.github.pramodthe.relatememory.memory.Source
 import io.github.pramodthe.relatememory.ingestion.EntityExtractor
 import io.github.pramodthe.relatememory.ingestion.Extraction
 import io.github.pramodthe.relatememory.ingestion.entityTypesSection
@@ -55,6 +59,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.longOrNull
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -177,8 +183,31 @@ class GoldenParityTest {
             earlier = earlier, known = emptyList(), preferences = preferences, candidates = candidates, facts = facts,
             writtenAt = OffsetDateTime.of(2024, 3, 16, 9, 0, 0, 0, utc),
         ))
+        // A part of the user's own note, and of someone else's email.
+        assertEquals(expected[3], off.buildPrompt(
+            source = Source("note-1", "alice", "note", title = "Kyoto trip"),
+            writtenAt = OffsetDateTime.of(2024, 3, 17, 9, 0, 0, 0, utc),
+        ))
+        assertEquals(expected[4], off.buildPrompt(role = "source", source = Source("mail-1", "alice", "email", author = "Anna")))
         val sections = golden["sections"]!!.strings()
         assertEquals(sections, listOf(entityTypesSection(ontology), relationTypesSection(ontology), valueTypesSection(ontology)))
+    }
+
+    @Test
+    fun sources() {
+        cases("split_into_parts").forEach { (text, n, expected) ->
+            assertEquals(expected.strings(), splitIntoParts(text.str()!!, n.jsonPrimitive.int), text.str())
+        }
+        cases("source_labels").forEach { (kind, title, author, expected) ->
+            assertEquals(expected.str(), sourceLabel(kind.str()!!, title.str(), author.str()))
+        }
+        cases("who_said").forEach { (user, assistant, support, expected) ->
+            val relation = Relation(
+                "A", "KNOWS", "B", support = support.jsonPrimitive.long,
+                userSupport = user.jsonPrimitive.long, assistantSupport = assistant.jsonPrimitive.long,
+            )
+            assertEquals(expected.str(), whoSaid(relation))
+        }
     }
 
     @Test

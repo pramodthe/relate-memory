@@ -26,6 +26,8 @@ from relate_memory.memory.conversations import SEARCH_MODES, rank_candidates
 from relate_memory.memory.preferences import _numbers, preferences_block
 from relate_memory.memory.reasoning import _shorten
 from relate_memory.memory.entities import search_words
+from relate_memory.memory.sources import Source, label as source_label, split_into_parts
+from relate_memory.agent.tools import _who_said
 from relate_memory.memory.resolution import contains_words, decide, judge_alias, judge_role, keep_on_same, name_words
 from relate_memory.ontology import load_ontology
 from relate_memory.providers import ApproxTokenCounter
@@ -152,6 +154,10 @@ def main() -> None:
                      written_at=datetime(2024, 3, 15, 9, 0, tzinfo=UTC))),
         (True, dict(earlier=earlier, known=[], preferences=preferences, candidates=candidates, facts=facts,
                     written_at=datetime(2024, 3, 16, 9, 0, tzinfo=UTC))),
+        # A part of the user's own note, and of someone else's email.
+        (False, dict(source=Source("note-1", "alice", "note", title="Kyoto trip"),
+                     written_at=datetime(2024, 3, 17, 9, 0, tzinfo=UTC))),
+        (False, dict(role="source", source=Source("mail-1", "alice", "email", author="Anna"))),
     ]:
         llm = CapturingLLM()
         EntityExtractor(llm, ontology, value_facts=value_facts).extract("Any text", **kwargs)
@@ -227,6 +233,18 @@ def main() -> None:
     ]]
     golden["relation_types"] = [[n, normalize_relation_type(n)] for n in
                                 ["recommended", "Located in", "near-by", "  __x__ ", "Ünïcode rel", ""]]
+
+    golden["split_into_parts"] = [[t, n, split_into_parts(t, n)] for t, n in [
+        ("  \n\n ", 1200), ("One.\n\nTwo.\r\n\r\nThree.", 1200), ("One.\n\nTwo.", 6),
+        ("Aa bb. Cc dd. Ee ff.", 13), ("aaaa bbbb cccc", 9), ("abcdefghij", 4),
+        ("Para one is here.\n \t\nPara two! Is longer? Yes. " + "word " * 12, 30),
+        ("Tabs\tand  spaces.\fNext. Ünïcode wörds — ok.", 12),
+        ("\u00a0Non-breaking\u00a0 space.\n\nx", 40),
+    ]]
+    golden["source_labels"] = [[k, t, a, source_label(k, t, a)] for k, t, a in [
+        ("note", None, None), ("note", "Kyoto trip", None), ("email", "Moving!", "Anna"), ("document", None, "Ken")]]
+    golden["who_said"] = [[u, a, n, _who_said(Relation("A", "KNOWS", "B", support=n, user_support=u, assistant_support=a))]
+                          for u, a, n in [(1, 0, 1), (0, 1, 1), (0, 0, 2), (2, 1, 4), (0, 0, 0)]]
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(golden, indent=1, ensure_ascii=False) + "\n")

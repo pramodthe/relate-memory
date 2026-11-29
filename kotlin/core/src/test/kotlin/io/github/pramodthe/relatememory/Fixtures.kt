@@ -35,9 +35,22 @@ fun json(value: Any?): JsonElement = when (value) {
 class ScriptedLLM(private val rules: List<Pair<String, Map<String, Any?>>> = emptyList()) : ChatModel {
     val calls = mutableListOf<Pair<String, Double?>>()
 
+    /** Each extraction prompt it was sent (the system message), in order. */
+    val prompts = mutableListOf<String>()
+
+    /** How many of the next replies are empty (as a flaky provider sends now and then). */
+    var emptyReplies = 0
+
     override suspend fun chat(messages: List<ChatMessage>, temperature: Double?): String {
         val text = messages.last().content
-        synchronized(calls) { calls += text to temperature }
+        synchronized(calls) {
+            prompts += messages.first().content
+            if (emptyReplies > 0) {
+                emptyReplies--
+                return ""
+            }
+            calls += text to temperature
+        }
         val reply = rules.firstOrNull { (phrase, _) -> phrase in text }?.second ?: emptyMap()
         return json(EMPTY + reply).toString()
     }

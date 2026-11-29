@@ -6,9 +6,10 @@
 
 Long-term memory for AI agents, stored as a graph in **one local file**
 ([Relate](https://relatedb.ai), an embedded graph database: no server, no
-account). Give it the conversation; it remembers the people, places and
-things in it, the facts about them **as they change over time**, the user's
-preferences, and how earlier questions were answered.
+account). Give it the conversation, and the user's notes, documents and
+emails; it remembers the people, places and things in them, the facts about
+them **as they change over time**, the user's preferences, and how earlier
+questions were answered.
 
 For **Python** and for **Kotlin on the JVM and Android**, with an integration
 for **Google's Agent Development Kit (ADK)** in both. The two languages use
@@ -49,6 +50,11 @@ println(memory.getContext("Which hotel did my sister recommend?", userId = "alic
   Granvia" and "Hotel Granvia" become one place; "my brother" is not merged
   into the named sister. When memory isn't sure two names are the same, it
   asks the user instead of guessing.
+- **Notes, documents and emails go into the same graph.** A note's "I moved
+  to Osaka" ends "I live in Tokyo", just as a chat message would. In an email
+  from Anna, "I moved to Kobe" is about Anna, and it never changes the user's
+  own facts. Edit or delete the note, and what only it taught is forgotten
+  (Tokyo is current again).
 - **It learns how it answers** (reasoning memory). A similar later question
   is shown the tool calls that worked (about 25% fewer tool calls in our
   test). An answer the user marks 👎 is never shown to the agent again; one
@@ -59,7 +65,7 @@ println(memory.getContext("Which hotel did my sister recommend?", userId = "alic
 ## Contents
 
 - [How it works](#how-it-works)
-- [Python](#python): [install](#install), [quickstart](#quickstart), [use it in your agent](#use-it-in-your-agent), [Google ADK](#google-adk), [memory graph viewer](#memory-graph-viewer), [API](#api), [graph analytics](#graph-analytics)
+- [Python](#python): [install](#install), [quickstart](#quickstart), [use it in your agent](#use-it-in-your-agent), [notes, documents and emails](#notes-documents-and-emails), [Google ADK](#google-adk), [memory graph viewer](#memory-graph-viewer), [API](#api), [graph analytics](#graph-analytics)
 - [Kotlin and Android](#kotlin-and-android)
 - [How well it works](#how-well-it-works)
 - [Demos](#demos) · [Tests](#tests) · [Repository](#repository) · [Contributing](#contributing)
@@ -192,6 +198,45 @@ Two ways, both shown in `examples/own_agent.py` and [docs/agent-guide.md](docs/a
 
 Or use the ready-made agent: `memory.agent("alice").handle_turn("chat-1", "Hi!")`.
 
+### Notes, documents and emails
+
+Your app's connectors read the user's notes, files or mail; `add_source`
+puts each one in memory, next to the user's chats:
+
+```python
+memory.add_source("note-42", note_text, user_id="alice", kind="note", title="Kyoto trip")
+memory.add_source("gmail:18c2f0", email_text, user_id="alice", kind="email",
+                  title="Moving!", author="Anna", created_at=sent_at)
+
+memory.add_source("note-42", edited_text, user_id="alice", kind="note")   # edited: learns again
+memory.delete_source("gmail:18c2f0", user_id="alice")                    # forgets what only it taught
+memory.sources("alice")                                                   # what memory has, newest first
+```
+
+- **The text is split into parts** (paragraphs, at most 1,200 characters
+  each), saved and searchable at once, then learned from like chat messages:
+  one LLM call per part, and every fact quotes the part that states it.
+  Search results, the agent's tools and the graph viewer name the source
+  (`note "Kyoto trip"`, `email "Moving!" from Anna`).
+- **Who wrote it matters.** `author=None` means the user did: a note counts
+  as the user's own words, so it can change or correct facts and add
+  preferences. With an author, "I" is that person. Their facts are stored
+  (as said by a source, not by the user), but they never end a fact or add a
+  preference of the user.
+- **The same id again** with the same text learns nothing new; with new text,
+  memory first forgets what the old text taught. `delete_source` removes the
+  facts and preferences only that source stated, makes current again a fact
+  it had ended, and removes people and places nothing else mentions. Facts
+  that a chat (or another source) also stated stay.
+- **Learn later:** `add_source(..., extract=False)` only saves (and makes it
+  searchable); `learn_source(id, user_id, limit=1)` learns a few parts at a
+  time, e.g. while the app is open. A part whose LLM call failed waits there
+  to be learned again.
+
+Each source's id is the app's own (a note id, a mail id), kept per user.
+Structured records (a calendar event, a contact) are better written as facts
+directly than read by an LLM; that isn't in the package yet.
+
 ### Google ADK
 
 With Google's [Agent Development Kit](https://google.github.io/adk-docs/),
@@ -270,6 +315,8 @@ for an Android WebView), so it looks the same everywhere.
 | `analyze(user_id)` | graph analytics: most important entities (PageRank) and topics (Louvain) |
 | `similar_entities(user_id)` | entities in similar places in the graph (FastRP + kNN): possible duplicates to check |
 | `duplicates(user_id)`, `settle_duplicate(user_id, pair, same)` | the "maybe the same" pairs memory wasn't sure about, and the user's answer: same merges them, different keeps them apart for good |
+| `add_source(source_id, text, user_id, kind=, title=, author=, created_at=, metadata=, extract=True)` | save a note, document or email and learn from it; the same id with new text replaces what it taught |
+| `learn_source(source_id, user_id, limit=None)`, `delete_source(source_id, user_id)`, `sources(user_id)` | learn the parts saved with `extract=False`; forget a source; list them |
 | `delete_session(user_id, session_id)`, `forget(user_id)`, `close()` | delete and close |
 
 Lower-level building blocks (`MemoryClient`, `MemoryWriter`, `MemoryTools`,
@@ -409,6 +456,9 @@ search and preferences work on the phone; for learning facts, a cloud model
   so an answer that names the right thing for the wrong reason would still
   pass; the graph checks cover what was stored.
 - The Android package runs on arm64 phones with Android 12 or newer.
+- Sources were checked with the scripted tests and one small live run (a
+  chat, a note, an email from someone else, then an edit and a delete), not
+  with a benchmark. Long documents cost one LLM call per part.
 
 ## Demos
 

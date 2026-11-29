@@ -35,6 +35,7 @@ from .reasoning import (
     AnswerFeedback, PastTask, ReasoningMemory, StepRecord, ToolCallRecord, ToolStats, Trace, format_call, past_tasks_block,
 )
 from .resolution import DuplicatePair, EntityMatch, EntityResolver
+from .sources import Source, SourceMemory, SourceRemoval, split_into_parts
 
 __all__ = [
     "MemoryClient", "ShortTermMemory", "LongTermMemory",
@@ -43,4 +44,8 @@ __all__ = [
     "Preference", "PreferenceChange", "normalize_relation_type", "out_of_date_note",
     "AnswerFeedback", "PastTask", "ReasoningMemory", "StepRecord", "ToolCallRecord", "ToolStats", "Trace", "format_call",
     "past_tasks_block",
+    "Source",
+    "SourceMemory",
+    "SourceRemoval",
+    "split_into_parts",
 ]

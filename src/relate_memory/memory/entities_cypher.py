@@ -129,7 +129,8 @@ LIMIT $limit
 
 // For each entity, its $facts best-supported current facts, as plain triples
 // (with their ids, so reasoning memory can record which facts an answer used).
-// The user's own facts come first; one only the assistant said is marked.
+// The user's own facts come first; one only the assistant said is marked, and
+// one only someone else's source said (an email, a shared document).
 CALL (e) {
   OPTIONAL MATCH (e)-[:SUBJECT_OF|OBJECT]-(f:Fact)
   WHERE f.valid_until IS NULL
@@ -138,7 +139,9 @@ CALL (e) {
   WITH f, s, t ORDER BY f.user_support DESC, f.support DESC, f.confidence DESC
   LIMIT $facts
   RETURN collect(s.name + ' ' + f.type + ' ' + coalesce(t.name, f.value_text)
-                 + CASE WHEN f.user_support = 0 THEN ' (assistant said)' ELSE '' END) AS facts,
+                 + CASE WHEN f.user_support > 0 THEN ''
+                        WHEN f.assistant_support = f.support THEN ' (assistant said)'
+                        ELSE ' (from a source)' END) AS facts,
          collect(f.id) AS fact_ids
 }
 RETURN e.name AS name, e.type AS type, facts, fact_ids, score

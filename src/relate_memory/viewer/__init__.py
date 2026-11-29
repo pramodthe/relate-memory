@@ -25,6 +25,7 @@ from typing import Any
 
 from relate_memory.graph import Database
 from relate_memory.memory import graph_view_cypher as cypher
+from relate_memory.memory.sources import label as source_label
 
 # The name memory gives the user's own entity.
 USER_ENTITY = "user"
@@ -54,8 +55,9 @@ def graph_data(db: Database, user_id: str) -> dict[str, Any]:
         the user's own entity); "facts" (id, type, source and target entity
         ids, validFrom, validUntil, ended ("changed"/"corrected"/None),
         replacedBy, confidence, and the first message that stated it: quote,
-        message, saidAt, chat); "preferences" (likewise); "chats" (id and first
-        message time, oldest first); "answers" (the latest 30 answers: question,
+        message, saidAt, chat); "preferences" (likewise); "chats" (id, first
+        message time, and "source": how to name it if it is a note, document or
+        email, e.g. 'note "Kyoto trip"', else None; oldest first); "answers" (the latest 30 answers: question,
         answer, feedback ("up"/"down"/None), chat, when asked, and the ids of
         the entities their tools looked up); "maybeSame" (pairs of entity ids
         memory is unsure about); "mentionedOnly" (names of entities without facts).
@@ -85,7 +87,11 @@ def graph_data(db: Database, user_id: str) -> dict[str, Any]:
              "quote": p["quote"], "message": p["message"], "saidAt": _time(p["said_at"]), "chat": p["chat"]}
             for p in db.run(cypher.VIEW_PREFERENCES, **params)
         ],
-        "chats": [{"id": c["chat"], "at": _time(c["first"])} for c in db.run(cypher.VIEW_CHATS, **params)],
+        "chats": [
+            {"id": c["chat"], "at": _time(c["first"]),
+             "source": source_label(c["kind"], c["title"], c["author"]) if c["is_source"] else None}
+            for c in db.run(cypher.VIEW_CHATS, **params)
+        ],
         "answers": [
             {"id": a["id"], "question": a["question"], "answer": a["answer"], "feedback": a["feedback"],
              "chat": a["chat"], "at": _time(a["at"]), "touched": sorted(a["touched"] or [])}

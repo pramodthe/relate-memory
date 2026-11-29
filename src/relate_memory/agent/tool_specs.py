@@ -16,13 +16,14 @@ TOOL_SPECS: list[dict[str, Any]] = [
             "name": "search_memory",
             "description": (
                 "Search past messages by meaning. Searches this conversation unless "
-                "all_sessions is true, then searches all of this user's past conversations."
+                "all_sessions is true, then searches all of this user's past conversations "
+                "and their saved notes, documents and emails."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {"type": "string", "description": "What to look for, in a few words."},
-                    "all_sessions": {"type": "boolean", "description": "Search all of this user's conversations, not just this one."},
+                    "all_sessions": {"type": "boolean", "description": "Search all of this user's conversations, notes, documents and emails, not just this conversation."},
                 },
                 "required": ["query"],
             },

@@ -21,6 +21,7 @@ from dataclasses import dataclass, field, replace
 from relate_memory.providers.llm import LLM
 from relate_memory.memory import (
     EndedFact, Entity, EntityMatch, EntitySearchResult, MemoryClient, Message, Preference, PreferenceChange, Relation,
+    Source,
 )
 from relate_memory.ontology import Ontology
 
@@ -98,8 +99,10 @@ class MemoryWriter:
         """
         update = MemoryUpdate()
         entities = self.memory.long_term.entities
+        # A source's parts (a note, an email) say so to the extractor, and whose words they are.
+        source = self.memory.sources.of_session(self.user_id, session_id)
         for message in messages:
-            found = self._extract(session_id, message, update.errors)
+            found = self._extract(session_id, message, update.errors, source)
             if found is None:  # the LLM call failed (noted in update.errors)
                 continue
             update.entities += entities.add_mentions(message.id, found.entities)
@@ -134,7 +137,7 @@ class MemoryWriter:
 
     # --- one extraction call ----------------------------------------------------
 
-    def _extract(self, session_id: str, message: Message, errors: list[str]) -> Extraction | None:
+    def _extract(self, session_id: str, message: Message, errors: list[str], source: Source | None = None) -> Extraction | None:
         """Extract one message; None (and the reason added to `errors`) if the LLM call fails.
 
         The reply was already given and saved, so a failed extraction only
@@ -156,6 +159,7 @@ class MemoryWriter:
                 candidates=candidates,
                 facts=facts,
                 written_at=message.created_at,
+                source=source,
             )
         except Exception as error:  # noqa: BLE001 - any LLM client's error (LLMError or a custom client's own)
             errors.append(f"{message.role} message: {error}")
@@ -169,7 +173,9 @@ class MemoryWriter:
         user's own messages can end facts, so only they need them."""
         if message.role != "user":
             return []
-        names = list(dict.fromkeys([c.name for c in candidates] + [e.name for e in known]))
+        # The user's own facts too: "I moved to Osaka" ends "user RESIDES_AT Tokyo"
+        # without naming Tokyo, so no name in the message would find that fact.
+        names = list(dict.fromkeys([c.name for c in candidates] + [e.name for e in known] + ["user"]))
         return self.memory.long_term.entities.current_facts(self.user_id, names)
 
     def _context(self, session_id: str, message: Message) -> tuple[list[Message], list[Entity]]:

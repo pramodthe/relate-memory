@@ -182,7 +182,14 @@ fun graphData(db: Database, userId: String): JsonObject {
                     "quote" to "quote", "message" to "message", "saidAt" to "said_at", "chat" to "chat")
             }
         }))
-        put("chats", JsonArray(db.run(Cypher.VIEW_CHATS, params).map { c -> buildJsonObject { copy(c, "id" to "chat", "at" to "first") } }))
+        put("chats", JsonArray(db.run(Cypher.VIEW_CHATS, params).map { c ->
+            buildJsonObject {
+                copy(c, "id" to "chat", "at" to "first")
+                // A note, document or email is named, e.g. `note "Kyoto trip"`; a chat is not.
+                val source = if (c["is_source"] == true) sourceLabel(c["kind"] as String, c["title"] as String?, c["author"] as String?) else null
+                put("source", viewJson(source))
+            }
+        }))
         put("answers", JsonArray(db.run(Cypher.VIEW_ANSWERS, params).map { a ->
             buildJsonObject {
                 copy(a, "id" to "id", "question" to "question", "answer" to "answer", "feedback" to "feedback", "chat" to "chat", "at" to "at")

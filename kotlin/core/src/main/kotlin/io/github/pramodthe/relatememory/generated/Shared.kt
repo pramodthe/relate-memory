@@ -189,6 +189,7 @@ RETURN c.summary AS text, c.summary_until AS covers_up_to, c.summary_updated_at 
 """
     val LIST_CONVERSATIONS = """
 MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Conversation)
+WHERE NOT c:Source  // notes, documents, emails are listed by LIST_SOURCES
 OPTIONAL MATCH (c)-[:FIRST_MESSAGE]->(first:Message)
 RETURN c.session_id AS session_id, first.content AS first_message, c.updated_at AS updated_at
 ORDER BY c.updated_at DESC
@@ -643,7 +644,8 @@ LIMIT ${'$'}limit
 
 // For each entity, its ${'$'}facts best-supported current facts, as plain triples
 // (with their ids, so reasoning memory can record which facts an answer used).
-// The user's own facts come first; one only the assistant said is marked.
+// The user's own facts come first; one only the assistant said is marked, and
+// one only someone else's source said (an email, a shared document).
 CALL (e) {
   OPTIONAL MATCH (e)-[:SUBJECT_OF|OBJECT]-(f:Fact)
   WHERE f.valid_until IS NULL
@@ -652,7 +654,9 @@ CALL (e) {
   WITH f, s, t ORDER BY f.user_support DESC, f.support DESC, f.confidence DESC
   LIMIT ${'$'}facts
   RETURN collect(s.name + ' ' + f.type + ' ' + coalesce(t.name, f.value_text)
-                 + CASE WHEN f.user_support = 0 THEN ' (assistant said)' ELSE '' END) AS facts,
+                 + CASE WHEN f.user_support > 0 THEN ''
+                        WHEN f.assistant_support = f.support THEN ' (assistant said)'
+                        ELSE ' (from a source)' END) AS facts,
          collect(f.id) AS fact_ids
 }
 RETURN e.name AS name, e.type AS type, facts, fact_ids, score
@@ -1385,8 +1389,8 @@ LIMIT 30
 """
     val VIEW_CHATS = """
 MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Conversation)-[:HAS_MESSAGE]->(m:Message)
-WITH c.session_id AS chat, min(m.created_at) AS first
-RETURN chat, first
+WITH c, min(m.created_at) AS first
+RETURN c.session_id AS chat, first, c:Source AS is_source, c.kind AS kind, c.title AS title, c.author AS author
 ORDER BY first, chat
 """
     val VIEW_ENTITIES = """
@@ -1424,6 +1428,159 @@ ORDER BY p.valid_from, p.id
 """
 }
 
+/** From the Python module `relate_memory.memory.sources_cypher`. */
+internal object SourcesCypher {
+    val DELETE_FACTS = """
+UNWIND ${'$'}fact_ids AS id
+MATCH (f:Fact {id: id, user_id: ${'$'}user_id})
+DETACH DELETE f
+"""
+    val DELETE_PARTS = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Source {session_id: ${'$'}session_id})-[:HAS_MESSAGE]->(m:Message)
+OPTIONAL MATCH (m)-[:HAS_CHUNK]->(chunk:Chunk)
+DETACH DELETE m, chunk
+"""
+    val DELETE_SOURCE = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Source {session_id: ${'$'}session_id})
+DETACH DELETE c
+"""
+    val ENTITIES_MENTIONED_BY = """
+UNWIND ${'$'}message_ids AS id
+MATCH (:Message {id: id})-[:MENTIONS]->(e:Entity)
+RETURN DISTINCT e.id AS id
+"""
+    val FACTS_STATED_BY = """
+UNWIND ${'$'}message_ids AS id
+MATCH (:Message {id: id})-[:STATES]->(f:Fact {user_id: ${'$'}user_id})
+WITH DISTINCT f
+OPTIONAL MATCH (other:Message)-[:STATES]->(f)
+WHERE NOT other.id IN ${'$'}message_ids
+WITH f, collect(other.role) AS roles
+RETURN f.id AS id, size(roles) AS left,
+       size([r IN roles WHERE r = 'user']) AS user_left,
+       size([r IN roles WHERE r = 'assistant']) AS assistant_left
+"""
+    val FACT_ENDPOINTS = """
+UNWIND ${'$'}fact_ids AS id
+MATCH (f:Fact {id: id, user_id: ${'$'}user_id})
+OPTIONAL MATCH (s:Entity)-[:SUBJECT_OF]->(f)
+OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)
+RETURN [x IN [s.id, o.id] WHERE x IS NOT NULL] AS ids
+"""
+    val GET_SOURCE = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Source {session_id: ${'$'}session_id})
+OPTIONAL MATCH (c)-[:HAS_MESSAGE]->(m:Message)
+RETURN 
+c.source_id AS id, c.kind AS kind, c.title AS title, c.author AS author, c.metadata AS metadata,
+c.content_hash AS content_hash, c.created_at AS created_at, c.updated_at AS updated_at
+, count(m) AS parts,
+       sum(CASE WHEN m.extracted = false THEN 1 ELSE 0 END) AS pending
+"""
+    val LIST_SOURCES = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Source)
+OPTIONAL MATCH (c)-[:HAS_MESSAGE]->(m:Message)
+RETURN 
+c.source_id AS id, c.kind AS kind, c.title AS title, c.author AS author, c.metadata AS metadata,
+c.content_hash AS content_hash, c.created_at AS created_at, c.updated_at AS updated_at
+, count(m) AS parts,
+       sum(CASE WHEN m.extracted = false THEN 1 ELSE 0 END) AS pending
+ORDER BY updated_at DESC, id
+"""
+    val MARK_PARTS = """
+UNWIND ${'$'}message_ids AS id
+MATCH (m:Message {id: id})
+SET m.extracted = ${'$'}extracted
+"""
+    val MESSAGE_COLUMNS = """
+m.id AS id, m.role AS role, m.content AS content,
+m.position AS position, m.created_at AS created_at
+"""
+    val PENDING_PARTS = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Source {session_id: ${'$'}session_id})-[:HAS_MESSAGE]->(m:Message)
+WHERE m.extracted = false
+RETURN 
+m.id AS id, m.role AS role, m.content AS content,
+m.position AS position, m.created_at AS created_at
+
+ORDER BY m.position
+LIMIT ${'$'}limit
+"""
+    val PREFERENCES_FROM = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_PREFERENCE]->(p:Preference)
+WHERE p.source_message_id IN ${'$'}message_ids
+RETURN p.id AS id
+"""
+    val REMOVE_ORPHANS = """
+UNWIND ${'$'}entity_ids AS id
+MATCH (e:Entity {id: id, user_id: ${'$'}user_id})
+WHERE e.name <> 'user'
+  AND NOT (e)-[:SUBJECT_OF]->() AND NOT ()-[:OBJECT]->(e) AND NOT ()-[:MENTIONS]->(e)
+WITH e, e.name AS name
+DETACH DELETE e
+RETURN name
+"""
+    val REMOVE_PREFERENCES = """
+UNWIND ${'$'}preference_ids AS id
+MATCH (:User {id: ${'$'}user_id})-[:HAS_PREFERENCE]->(p:Preference {id: id})
+OPTIONAL MATCH (older:Preference)-[:SUPERSEDED_BY]->(p)
+SET older.valid_until = null
+WITH DISTINCT p
+DETACH DELETE p
+"""
+    val RESET_POSITIONS = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Source {session_id: ${'$'}session_id})
+SET c.next_position = 0
+"""
+    val RESTORE_ENDED_FACTS = """
+MATCH (old:Fact {user_id: ${'$'}user_id})
+WHERE old.ended_by_message IN ${'$'}message_ids
+OPTIONAL MATCH (old)-[:SUPERSEDED_BY]->(newer:Fact)
+WITH old, [id IN collect(newer.id) WHERE NOT id IN ${'$'}dying] AS surviving
+SET old.ended_by_message = null
+WITH old, surviving
+WHERE size(surviving) = 0
+SET old.valid_until = null, old.ended = null
+RETURN old.id AS id
+"""
+    val SAVE_SOURCE = """
+MERGE (c:Conversation {session_id: ${'$'}session_id})
+  ON CREATE SET c.id = randomUUID(),
+                c.created_at = coalesce(${'$'}created_at, datetime())
+WITH c
+OPTIONAL MATCH (owner:User)-[:HAS_CONVERSATION]->(c)
+WITH c, owner
+WHERE owner IS NULL OR owner.id = ${'$'}user_id
+MERGE (u:User {id: ${'$'}user_id})
+  ON CREATE SET u.created_at = datetime()
+MERGE (u)-[:HAS_CONVERSATION]->(c)
+SET c:Source,
+    c.source_id = ${'$'}source_id, c.kind = ${'$'}kind, c.title = ${'$'}title, c.author = ${'$'}author,
+    c.metadata = ${'$'}metadata, c.content_hash = ${'$'}content_hash,
+    c.created_at = coalesce(${'$'}created_at, c.created_at),
+    c.updated_at = datetime()
+RETURN c.session_id AS session_id
+"""
+    val SET_SUPPORT = """
+UNWIND ${'$'}rows AS row
+MATCH (f:Fact {id: row.id, user_id: ${'$'}user_id})
+SET f.support = row.left, f.user_support = row.user_left, f.assistant_support = row.assistant_left
+"""
+    val SOURCE_COLUMNS = """
+c.source_id AS id, c.kind AS kind, c.title AS title, c.author AS author, c.metadata AS metadata,
+c.content_hash AS content_hash, c.created_at AS created_at, c.updated_at AS updated_at
+"""
+    val SOURCE_LABELS = """
+UNWIND ${'$'}session_ids AS sid
+MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Source {session_id: sid})
+RETURN c.session_id AS session_id, c.source_id AS id, c.kind AS kind, c.title AS title, c.author AS author
+"""
+    val SOURCE_PART_IDS = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Source {session_id: ${'$'}session_id})-[:HAS_MESSAGE]->(m:Message)
+RETURN m.id AS id
+ORDER BY m.position
+"""
+}
+
 /** From the Python module `relate_memory.ingestion.prompts`. */
 internal object ExtractionPrompts {
     val CANDIDATES_TEMPLATE = """
@@ -1434,6 +1591,8 @@ They were found by matching words, so some may be unrelated. If the message
 clearly refers to one of them ("the Granvia" -> "Hotel Granvia"), use its exact
 name. If you are not sure which one is meant, or it may be something new, use
 the name as written in the message."""
+    val CHAT_INTRO = """Extract entities, the relations between them, and the user's preferences from one chat message.
+The message was written by the {role}, on {written_on}."""
     val EARLIER_TEMPLATE = """
 
 ## Earlier messages (only to understand the new one; do not extract from them)
@@ -1443,8 +1602,7 @@ the name as written in the message."""
 {known}
 If the new message refers to one of these, by a pronoun ("it", "there") or a
 shorter name ("the Granvia"), use the exact name from this list."""
-    val EXTRACT_PROMPT = """Extract entities, the relations between them, and the user's preferences from one chat message.
-The message was written by the {role}, on {written_on}.
+    val EXTRACT_PROMPT = """{intro}
 
 ## Entities
 Each entity has one of these types:
@@ -1525,11 +1683,18 @@ If there is nothing: {{"entities": [], "relations": [], "ended": [],{values_empt
 ## Current facts about these entities
 {facts}
 If the new message says one of these is no longer true, or never was, list it in "ended"."""
+    val OTHER_SOURCE_INTRO = """Extract entities and the relations between them from one part of the {kind}{title} by {author}.
+{author} wrote it, not the user, on {written_on}. Read it as {author}'s words: "I", "we", "my" mean {author},
+an entity of its own named "{author}"; "you" means the user only when it is written to the user.
+Store the facts it states, about anyone. It is neither a user message nor an assistant message:
+"ended" and "preferences" are always empty."""
     val PREFERENCES_TEMPLATE = """
 
 ## The user's current preferences
 {preferences}"""
     val PREFERENCE_CATEGORIES = listOf("""food""", """drink""", """diet_health""", """accommodation""", """transport""", """activities""", """schedule""", """budget""", """communication""", """other""")
+    val USER_SOURCE_INTRO = """Extract entities, the relations between them, and the user's preferences from one part of the user's {kind}{title}.
+The user wrote it, on {written_on}. Read it as a message written by the user: "I", "we", "my" mean the user."""
     val VALUES_JSON = """ "values": [{"subject": "...", "type": "SCHEDULED_AT", "value": "2024-03-22 16:30", "unit": null, "confidence": 0.9, "evidence": "..."}],
 """
     val VALUES_SECTION = """## Values
@@ -1577,7 +1742,8 @@ How to use this memory:
   If one fits, try the tool calls that worked first, instead of searching
   broadly. Treat the old answers as hints: check the facts again.
 - Facts from the memory tools say who stated them: "you said" is the USER,
-  "assistant said" is YOU. When they disagree, go by what the user said: they
+  "assistant said" is YOU, "sources said" is someone else's email or document
+  (its words are that person's). When they disagree, go by what the user said: they
   decide about their own life and world, even a fictional one. You may point
   out a difference once, but don't treat your own earlier words as evidence.
 - Facts from the memory tools are the CURRENT state. Facts the user changed or
@@ -1598,7 +1764,8 @@ How to use this memory:
     val TOOLS_GUIDE = """
 You also have memory tools that look further than the pieces above:
 - Use them when the user refers to something you can't see here, or to
-  something from another conversation ("last week", "my sister's hotel").
+  something from another conversation or a saved note, document or email
+  ("last week", "my sister's hotel", "the email from Anna").
 - Don't use them when the answer is already above, or for small talk.
 - For questions about this conversation as a whole ("what have we discussed?",
   "where did we leave off?"), use summarize_conversation.

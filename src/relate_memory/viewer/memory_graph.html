@@ -251,7 +251,7 @@ canvas.pointing { cursor: pointer; }
   <footer class="timeline">
     <button class="play" id="play">Play</button>
     <div class="track">
-      <input type="range" id="time" min="0" max="1" step="1" value="1" aria-label="Memory as it was after each chat">
+      <input type="range" id="time" min="0" max="1" step="1" value="1" aria-label="Memory as it was after each chat or note">
       <div class="ticks" id="ticks"></div>
     </div>
     <div class="time-label" id="time-label"></div>
@@ -291,8 +291,10 @@ for (const e of DATA.entities) {
 // The user is always there, at the centre, even before memory knows a fact about them.
 let you = [...nodes.values()].find((n) => n.you);
 if (!you) { you = { id: "you", kind: "YOU", name: "You", aliases: [], importance: 0, topic: null, you: true, x: 0, y: 0, vx: 0, vy: 0 }; nodes.set(you.id, you); }
-const chats = DATA.chats.map((c, i) => ({ id: c.id, at: time(c.at), n: i + 1 }));
-const chatNumber = new Map(chats.map((c) => [c.id, c.n]));
+// The timeline's steps: chats ("chat 3", numbered among chats) and sources (a note, an email: by their name).
+let chatsSoFar = 0;
+const chats = DATA.chats.map((c, i) => ({ id: c.id, at: time(c.at), n: i + 1, name: c.source || "chat " + ++chatsSoFar }));
+const stepById = new Map(chats.map((c) => [c.id, c]));
 const facts = DATA.facts.filter((f) => f.target && nodes.has(f.source) && nodes.has(f.target)).map((f) => ({
   ...f, kind: "fact", from: time(f.validFrom), until: f.validUntil ? time(f.validUntil) : Infinity,
 }));
@@ -876,8 +878,8 @@ function select(sel) {
 }
 function whenSaid(item) {
   const at = time(item.saidAt);
-  const chat = chatNumber.get(item.chat);
-  return `${chat ? "chat " + chat + " · " : ""}${isNaN(at) ? "" : DAY.format(at) + ", " + CLOCK.format(at)}`;
+  const step = stepById.get(item.chat);
+  return `${step ? step.name + " · " : ""}${isNaN(at) ? "" : DAY.format(at) + ", " + CLOCK.format(at)}`;
 }
 function entLink(id) {
   const n = nodes.get(id);
@@ -1016,7 +1018,7 @@ function renderOverview() {
     }), "topics", 6)}</div></section>` : ""}
     ${asks.filter((a) => visibleNodes.includes(nodes.get(a.source)) && visibleNodes.includes(nodes.get(a.target))).map(askNote).join("")}
     ${DATA.mentionedOnly.length && state.t === Infinity ? `<p class="hint">Mentioned without facts yet: ${esc(DATA.mentionedOnly.join(", "))}.</p>` : ""}
-    <p class="hint">Click a person, place or arrow to see what memory knows and the words it came from. Step the timeline back to see memory as it was after an earlier chat.</p>`;
+    <p class="hint">Click a person, place or arrow to see what memory knows and the words it came from. Step the timeline back to see memory as it was after an earlier chat or note.</p>`;
 }
 panel.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
@@ -1157,14 +1159,14 @@ slider.max = String(chats.length);
 const timeOf = (i) => (i >= chats.length ? Infinity : i === 0 ? (chats[0]?.at ?? 0) - 1 : chats[i].at - 1);
 const valueOf = (t) => (t === Infinity ? chats.length : chats.filter((c) => c.at <= t).length);
 const every = Math.ceil(chats.length / 30);
-ticks.innerHTML = chats.filter((c) => c.n % every === 0 || c.n === chats.length).map((c) => `<button data-chat="${c.n}" style="left:${((c.n / Math.max(chats.length, 1)) * 100).toFixed(2)}%" title="After chat ${c.n}, ${DAY.format(c.at)}">${chats.length <= 12 ? c.n : "·"}</button>`).join("");
+ticks.innerHTML = chats.filter((c) => c.n % every === 0 || c.n === chats.length).map((c) => `<button data-chat="${c.n}" style="left:${((c.n / Math.max(chats.length, 1)) * 100).toFixed(2)}%" title="After ${esc(c.name)}, ${DAY.format(c.at)}">${chats.length <= 12 ? c.n : "·"}</button>`).join("");
 function setTime(t, fromSlider = false) {
   state.t = t;
   if (!fromSlider) slider.value = valueOf(t);
   const after = chats.filter((c) => c.at <= t);
   const last = after.at(-1);
-  timeLabel.innerHTML = t === Infinity ? (chats.length ? `<b>Now</b> · after chat ${chats.length}, ${DAY.format(chats.at(-1).at)}` : "<b>Now</b>")
-    : last ? `<b>After chat ${last.n}</b> · ${DAY.format(last.at)}` : "<b>Before the first chat</b>";
+  timeLabel.innerHTML = t === Infinity ? (chats.length ? `<b>Now</b> · after ${esc(chats.at(-1).name)}, ${DAY.format(chats.at(-1).at)}` : "<b>Now</b>")
+    : last ? `<b>After ${esc(last.name)}</b> · ${DAY.format(last.at)}` : "<b>Before the first chat</b>";
   [...ticks.children].forEach((b) => b.classList.toggle("past", Number(b.dataset.chat) <= after.length));
   computeVisible(); renderPanel(); reheat(0.5);
 }

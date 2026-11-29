@@ -352,6 +352,8 @@ class RelateMemoryService(
             val ids = found.messages.map { it.message.id }
             val ended = client.longTerm.entities.endedFactsStatedIn(ids)
             val answers = client.reasoning.answerStatus(user, ids)
+            // A note's or an email's words are by their source, e.g. `email "Moving!" from Anna`.
+            val sources = client.sources.labels(user, found.messages.map { it.sessionId })
             for (hit in found.messages) {
                 val m = hit.message
                 val answer = answers[m.id]
@@ -361,7 +363,7 @@ class RelateMemoryService(
                 entries += MemoryEntry(
                     content = contentOf(m.content + note),
                     id = m.id,
-                    author = if (m.role == "user") "user" else "assistant",
+                    author = sources[hit.sessionId] ?: if (m.role == "user") "user" else "assistant",
                     timestamp = m.createdAt?.toString(),
                     customMetadata = mapOf("session_id" to hit.sessionId),
                 )

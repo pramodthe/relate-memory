@@ -27,6 +27,7 @@ MODULES = {
     "ReasoningCypher": "relate_memory.memory.reasoning_cypher",
     "UsersCypher": "relate_memory.memory.users_cypher",
     "GraphViewCypher": "relate_memory.memory.graph_view_cypher",
+    "SourcesCypher": "relate_memory.memory.sources_cypher",
     "ExtractionPrompts": "relate_memory.ingestion.prompts",
     "AgentPrompts": "relate_memory.agent.prompts",
 }
