@@ -54,7 +54,7 @@ and they end up inside the app, so keep the built app to yourself.
 
 ```bash
 cd examples/google-adk/python
-pip install "relate-memory[adk] @ git+https://github.com/pramodthe/relate-memory@v0.1.0"
+pip install "relate-memory[adk] @ git+https://github.com/pramodthe/relate-memory@v0.2.0"
 python agent.py
 ```
 

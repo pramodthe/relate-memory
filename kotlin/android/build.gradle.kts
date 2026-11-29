@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "io.github.pramodthe"
-version = "0.1.0"
+version = "0.2.0"
 
 description = "relate-memory for Android: relate-memory-core with Relate built for Android (arm64, Android 12+)."
 
@@ -78,7 +78,7 @@ val coreBuild = rootProject.file("core/build")
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     if (name.contains("AndroidTest")) {
         compilerOptions.freeCompilerArgs.add(
-            "-Xfriend-paths=${coreBuild.resolve("libs/core-0.1.0.jar")},${coreBuild.resolve("classes/kotlin/main")}",
+            "-Xfriend-paths=${coreBuild.resolve("libs/core-$version.jar")},${coreBuild.resolve("classes/kotlin/main")}",
         )
     }
 }

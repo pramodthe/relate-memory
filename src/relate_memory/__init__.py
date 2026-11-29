@@ -35,7 +35,7 @@ from relate_memory.providers import (
     OpenAICompatibleLLM, OpenAIEmbedder, TokenCounter,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "Memory", "AddResult", "SearchResults", "MemoryConfig", "LLMSettings",
