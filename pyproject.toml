@@ -22,7 +22,7 @@ local = ["sentence-transformers>=3.0", "tokenizers>=0.15"]
 # The Streamlit chat app and its knowledge graph view.
 app = ["streamlit>=1.40", "neo4j-viz>=1.0", "python-dotenv>=1.0"]
 # Tests and linting.
-dev = ["pytest>=8.0", "ruff>=0.5", "networkx>=3.0"]  # networkx: checks the graph algorithms in tests
+dev = ["pytest>=8.0", "ruff>=0.5", "networkx>=3.0", "scipy>=1.10"]  # networkx (+ scipy for its PageRank): checks the graph algorithms in tests
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/relate_memory"]
