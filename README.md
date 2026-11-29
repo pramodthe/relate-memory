@@ -63,8 +63,8 @@ pip install -e ".[local,app,dev]"
 ```
 
 Extras: `local` (a local embedding model and exact tokenizer, no
-embeddings API, installs PyTorch), `app` (the Streamlit chat app), `dev`
-(tests).
+embeddings API, installs PyTorch), `app` (the Streamlit chat app), `adk`
+(the Google ADK integration), `dev` (tests).
 
 ### Quickstart
 
@@ -125,6 +125,40 @@ Two ways, both shown in `examples/own_agent.py` and [docs/agent-guide.md](docs/a
    so similar questions later reuse what worked.
 
 Or use the ready-made agent: `memory.agent("alice").handle_turn("chat-1", "Hi!")`.
+
+### Google ADK
+
+With Google's [Agent Development Kit](https://google.github.io/adk-docs/),
+relate-memory is an ADK memory service (`pip install "relate-memory[adk]"`,
+Python 3.11+; full example in `examples/adk_agent.py`):
+
+```python
+from relate_memory.integrations.adk import RelateMemoryService
+
+memory_service = RelateMemoryService(Memory("memory.rl"))
+agent = LlmAgent(
+    name="assistant", model="gemini-2.5-flash",        # or OpenAILlm(model=, api_key=, base_url=)
+    instruction=lambda ctx: "You are a helpful assistant.\n\n" + memory_service.instruction(),
+    tools=[preload_memory, *memory_service.tools()],   # recall
+    after_agent_callback=memory_service.remember_turn, # learning
+)
+runner = Runner(agent=agent, app_name="my_app", session_service=InMemorySessionService(),
+                memory_service=memory_service)
+```
+
+- **Recall:** ADK's `preload_memory` and `load_memory` get the current facts
+  and preferences that match, how similar questions were answered before,
+  and the matching messages from earlier chats, dated. A message is marked
+  when what it said, or what an answer relied on, has since changed; an
+  answer the user marked 👍 says so, and one marked 👎 is never shown again.
+  `tools()` adds memory's own tools (facts about an entity, mentions,
+  preference history...).
+- **Learning:** `remember_turn` saves each turn, learns facts and preferences
+  from it, and records how it was answered (reasoning memory, 👍/👎 with
+  `set_feedback`). `add_session_to_memory(session)` works too.
+- Each ADK user has their own memory, per app (`share_across_apps=True` for
+  one memory across apps). `instruction()` tells the model how to read what
+  memory shows and when its tools are worth calling.
 
 ### API
 
@@ -245,7 +279,7 @@ search and preferences work on the phone; for learning facts, a cloud model
 |---|---|
 | `src/relate_memory/` | the Python package |
 | `tests/` | Python tests |
-| `examples/` | `quickstart.py`, `own_agent.py` |
+| `examples/` | `quickstart.py`, `own_agent.py`, `adk_agent.py` (Google ADK) |
 | `docs/` | [agent guide](docs/agent-guide.md), [how it works](docs/how-it-works.md) |
 | `kotlin/core/` | the Kotlin library (JVM) and its tests |
 | `kotlin/android/` | the Android library: core + Relate built for Android |

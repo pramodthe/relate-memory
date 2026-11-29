@@ -1074,6 +1074,37 @@ p.valid_from AS valid_from, p.valid_until AS valid_until
 
 /** From the Python module `relate_memory.memory.reasoning_cypher`. */
 internal object ReasoningCypher {
+    val ANSWER_ENDED_FACTS = """
+UNWIND ${'$'}message_ids AS id
+MATCH (:User {id: ${'$'}user_id})-[:HAS_TRACE]->(tr:ReasoningTrace)-[:INITIATED_BY]->(:Message)-[:NEXT_MESSAGE]->(a:Message {id: id})
+WHERE a.role = 'assistant'
+MATCH (tr)-[:HAS_STEP]->(:ReasoningStep)-[:USED_FACT]->(f:Fact)
+WHERE f.valid_until IS NOT NULL
+WITH DISTINCT a, f
+
+MATCH (s:Entity)-[:SUBJECT_OF]->(f)
+OPTIONAL MATCH (f)-[:OBJECT]->(t:Entity)
+
+CALL (f) {
+  OPTIONAL MATCH (ns:Entity)-[:SUBJECT_OF]->(nf:Fact)<-[:SUPERSEDED_BY]-(f)
+  OPTIONAL MATCH (nf)-[:OBJECT]->(nt:Entity)
+  RETURN head(collect(ns.name + ' ' + nf.type + ' ' + coalesce(nt.name, nf.value_text))) AS replaced_by
+}
+
+RETURN a.id AS message_id, 
+s.name AS source, f.type AS type, coalesce(t.name, f.value_text) AS target, f.id AS id,
+f.value_kind AS value_kind, f.unit AS unit,
+f.confidence AS confidence, f.support AS support,
+f.user_support AS user_support, f.assistant_support AS assistant_support,
+f.valid_from AS valid_from, f.valid_until AS valid_until, f.ended AS ended
+, replaced_by
+"""
+    val ANSWER_VERDICTS = """
+UNWIND ${'$'}message_ids AS id
+MATCH (:User {id: ${'$'}user_id})-[:HAS_TRACE]->(tr:ReasoningTrace)-[:INITIATED_BY]->(:Message)-[:NEXT_MESSAGE]->(a:Message {id: id})
+WHERE a.role = 'assistant'
+RETURN a.id AS message_id, tr.feedback AS feedback
+"""
     val DELETE_SESSION_TRACES = """
 MATCH (:User {id: ${'$'}user_id})-[:HAS_TRACE]->(t:ReasoningTrace {session_id: ${'$'}session_id})
 OPTIONAL MATCH (t)-[:HAS_STEP]->(s:ReasoningStep)
@@ -1088,6 +1119,17 @@ OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)
 RETURN DISTINCT s.name + ' ' + f.type + ' ' + coalesce(o.name, f.value_text) AS fact,
        f.valid_until IS NULL AS current
 ORDER BY fact
+"""
+    val FACT_COLUMNS = """
+s.name AS source, f.type AS type, coalesce(t.name, f.value_text) AS target, f.id AS id,
+f.value_kind AS value_kind, f.unit AS unit,
+f.confidence AS confidence, f.support AS support,
+f.user_support AS user_support, f.assistant_support AS assistant_support,
+f.valid_from AS valid_from, f.valid_until AS valid_until, f.ended AS ended
+"""
+    val FACT_ENDS = """
+MATCH (s:Entity)-[:SUBJECT_OF]->(f)
+OPTIONAL MATCH (f)-[:OBJECT]->(t:Entity)
 """
     val FEEDBACK_COUNTS = """
 MATCH (:User {id: ${'$'}user_id})-[:HAS_TRACE]->(t:ReasoningTrace)
@@ -1217,6 +1259,13 @@ CALL (t) {
   FINISH
 }
 RETURN t.id AS id
+"""
+    val REPLACED_BY = """
+CALL (f) {
+  OPTIONAL MATCH (ns:Entity)-[:SUBJECT_OF]->(nf:Fact)<-[:SUPERSEDED_BY]-(f)
+  OPTIONAL MATCH (nf)-[:OBJECT]->(nt:Entity)
+  RETURN head(collect(ns.name + ' ' + nf.type + ' ' + coalesce(nt.name, nf.value_text))) AS replaced_by
+}
 """
     val SESSION_FEEDBACK = """
 MATCH (:User {id: ${'$'}user_id})-[:HAS_TRACE]->(t:ReasoningTrace {session_id: ${'$'}session_id})-[:INITIATED_BY]->(m:Message)

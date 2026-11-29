@@ -21,8 +21,11 @@ dependencies = [
 local = ["sentence-transformers>=3.0", "tokenizers>=0.15"]
 # The Streamlit chat app and its knowledge graph view.
 app = ["streamlit>=1.40", "neo4j-viz>=1.0", "python-dotenv>=1.0"]
-# Tests and linting.
-dev = ["pytest>=8.0", "ruff>=0.5", "networkx>=3.0", "scipy>=1.10"]  # networkx (+ scipy for its PageRank): checks the graph algorithms in tests
+# Google's Agent Development Kit integration (relate_memory.integrations.adk). ADK needs Python 3.11+.
+adk = ["google-adk>=2.15; python_version >= '3.11'"]
+# Tests and linting. networkx (+ scipy for its PageRank) checks the graph algorithms; google-adk
+# runs the ADK integration's tests (skipped where it isn't installed).
+dev = ["pytest>=8.0", "ruff>=0.5", "networkx>=3.0", "scipy>=1.10", "google-adk>=2.15; python_version >= '3.11'"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/relate_memory"]

@@ -670,7 +670,7 @@
     "expect_past_task": false,
     "expect_in_prompt": [],
     "reject_in_prompt": [
-     "Where do I work\\?"
+     "\"Where do I work\\?\" \\("
     ]
    }
   ],

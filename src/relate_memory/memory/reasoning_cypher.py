@@ -14,6 +14,8 @@ Tool would be a path between two users' islands.
 
 from relate_memory.graph.schema import TRACE_VECTOR_INDEX
 
+from .entities_cypher import FACT_COLUMNS, FACT_ENDS, REPLACED_BY
+
 # Save one whole trace in a single query: the trace, then for each step its
 # tool calls and the entities it touched.
 #
@@ -242,4 +244,27 @@ MATCH (:User {id: $user_id})-[:HAS_TRACE]->(t:ReasoningTrace {session_id: $sessi
 OPTIONAL MATCH (t)-[:HAS_STEP]->(s:ReasoningStep)
 OPTIONAL MATCH (s)-[:USES_TOOL]->(call:ToolCall)
 DETACH DELETE t, s, call
+"""
+
+# The answers among some messages: an assistant message right after a question
+# the agent answered (a trace INITIATED_BY that question), only this user's.
+# With the user's verdict on it (feedback: 'up', 'down' or null).
+ANSWER_VERDICTS = """
+UNWIND $message_ids AS id
+MATCH (:User {id: $user_id})-[:HAS_TRACE]->(tr:ReasoningTrace)-[:INITIATED_BY]->(:Message)-[:NEXT_MESSAGE]->(a:Message {id: id})
+WHERE a.role = 'assistant'
+RETURN a.id AS message_id, tr.feedback AS feedback
+"""
+
+# The facts those answers relied on (their tool calls used) that have since
+# ended: the answer may now be out of date.
+ANSWER_ENDED_FACTS = f"""
+UNWIND $message_ids AS id
+MATCH (:User {{id: $user_id}})-[:HAS_TRACE]->(tr:ReasoningTrace)-[:INITIATED_BY]->(:Message)-[:NEXT_MESSAGE]->(a:Message {{id: id}})
+WHERE a.role = 'assistant'
+MATCH (tr)-[:HAS_STEP]->(:ReasoningStep)-[:USED_FACT]->(f:Fact)
+WHERE f.valid_until IS NOT NULL
+WITH DISTINCT a, f
+{FACT_ENDS}{REPLACED_BY}
+RETURN a.id AS message_id, {FACT_COLUMNS}, replaced_by
 """

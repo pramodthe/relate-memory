@@ -31,6 +31,7 @@ from datetime import datetime
 from typing import Any
 
 from relate_memory.graph import Database
+from relate_memory.memory.entities import Relation, _to_relation
 from relate_memory.providers.embeddings import embed_query
 from relate_memory.text import Embedder
 
@@ -117,6 +118,20 @@ class AnswerFeedback:
 
     trace_id: str
     feedback: str | None = None  # "up" (right), "down" (wrong) or None (no verdict)
+
+@dataclass
+class AnswerStatus:
+    """What is known about an answer the agent gave: the user's verdict, and whether it is still current.
+
+    Attributes:
+        feedback: "up" (the user said it was right), "down" (wrong) or None.
+        ended_facts: Facts the answer relied on (its tool calls used them)
+            that have since changed or been corrected. Empty if none.
+    """
+
+    feedback: str | None = None
+    ended_facts: list[Relation] = field(default_factory=list)
+
 
 def _to_trace(row: dict[str, Any]) -> Trace:
     return Trace(
@@ -259,6 +274,33 @@ class ReasoningMemory:
             user_id=user_id, min_score=min_score, success_only=success_only, limit=limit,
         )
         return [_to_trace(r) for r in rows]
+
+    def answer_status(self, user_id: str, message_ids: list[str]) -> dict[str, AnswerStatus]:
+        """Return what is known about the answers among some messages (e.g. search hits).
+
+        An answer is an assistant message right after a question the agent
+        answered (with a recorded trace). For each: the user's verdict, and the
+        facts it relied on that have since ended, so whoever shows the
+        message can leave out a disliked answer or mark an out-of-date one.
+        Only this user's answers are looked at. The answer is taken to be the
+        message right after the question.
+
+        Args:
+            user_id: Whose messages, e.g. "alice".
+            message_ids: e.g. the ids of the messages a search returned.
+
+        Returns:
+            The status of each message that is an answer, keyed by its id.
+            Messages that are not answers are not in the dict.
+        """
+        found: dict[str, AnswerStatus] = {}
+        if not message_ids:
+            return found
+        for row in self._db.run(cypher.ANSWER_VERDICTS, user_id=user_id, message_ids=message_ids):
+            found[row["message_id"]] = AnswerStatus(feedback=row["feedback"])
+        for row in self._db.run(cypher.ANSWER_ENDED_FACTS, user_id=user_id, message_ids=message_ids):
+            found.setdefault(row["message_id"], AnswerStatus()).ended_facts.append(_to_relation(row))
+        return found
 
     def past_tasks(
         self,
