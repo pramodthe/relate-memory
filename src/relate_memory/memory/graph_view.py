@@ -18,12 +18,23 @@ from relate.viz import to_visualization_graph
 from relate_memory.graph import Database
 
 from . import graph_view_cypher as cypher
+from .analytics import GraphAnalysis
 
 # What each kind of node is captioned with (the property shown on the node).
 CAPTIONS = {"Entity": "name", "Fact": "type", "Preference": "preference", "User": "id"}
 # Long lists of numbers, useless on screen and heavy in the page.
 HIDDEN_PROPERTIES = {"embedding", "task_embedding", "alias_keys"}
-ENDED_COLOR = "#C8C8C8"  # ended facts and preferences are drawn grey
+ENDED_COLOR = "#C8C8C8"
+# With topics: one color per topic (repeating after ten), the user in slate, facts in light grey.
+TOPIC_COLORS = ["#4C8BF5", "#34A853", "#F29900", "#9C5BD6", "#E5508A",
+                "#12A4AF", "#D9534F", "#8D6E63", "#7CB342", "#5C6BC0"]
+USER_COLOR = "#607D8B"
+FACT_COLOR = "#B0BEC5"
+
+
+def topic_color(community: int | None) -> str:
+    """Return the color of a topic (Louvain community) in the graph view; the user's for None."""
+    return USER_COLOR if community is None else TOPIC_COLORS[community % len(TOPIC_COLORS)]  # ended facts and preferences are drawn grey
 
 
 def knowledge_graph_html(
@@ -34,6 +45,7 @@ def knowledge_graph_html(
     include_messages: bool = False,
     limit: int = 300,
     height: int = 600,
+    topics: GraphAnalysis | None = None,
 ) -> str | None:
     """Return one user's knowledge graph as a standalone HTML page.
 
@@ -51,6 +63,9 @@ def knowledge_graph_html(
         limit: The most rows read per part (facts, preferences, messages),
             e.g. 300; a large memory is cut, not drawn whole.
         height: The drawing's height in pixels.
+        topics: The user's graph analysis (analytics.analyze_user); when
+            given, each entity is colored by its topic and sized by its
+            importance (PageRank), and facts are drawn small and grey.
 
     Returns:
         The HTML page, or None if this user's memory has nothing to draw yet.
@@ -75,5 +90,35 @@ def knowledge_graph_html(
         if ("Fact" in labels or "Preference" in labels) and node.properties.get("valid_until") is not None:
             node.caption = f"{node.caption} (ended)"
             node.color = ENDED_COLOR
+    if topics is not None:
+        _color_by_topic(graph, topics)
     # neo4j-viz returns an IPython HTML object; .data is the page itself.
     return graph.render(width="100%", height=f"{height}px").data
+
+
+def _color_by_topic(graph: Any, analysis: GraphAnalysis) -> None:
+    # Entities: the topic's color, and a size that grows with importance; every
+    # entity is big enough to show its name (the user, the biggest, is capped
+    # so the rest stay readable). Facts: small and grey. The legend lists the
+    # topics in their colors, instead of the default one by node label.
+    found = {e.id: e for e in analysis.entities}
+    top = max((e.pagerank for e in analysis.entities if e.community is not None), default=0.0) or 1.0
+    for node in graph.nodes:
+        labels = node.properties.get("labels", [])
+        entity = found.get(node.properties.get("id")) if "Entity" in labels else None
+        if entity is not None:
+            node.color = topic_color(entity.community)
+            node.size = 24 + 26 * min(1.0, (entity.pagerank / top) ** 0.5)
+            node.caption_size = 2
+            node.properties["importance"] = round(entity.pagerank, 3)
+            node.properties["topic"] = None if entity.community is None else entity.community + 1
+        elif "Fact" in labels and node.properties.get("valid_until") is None:
+            node.color = FACT_COLOR
+            node.size = 8
+    legend = {"you": USER_COLOR}
+    for community in analysis.communities:
+        if len(community.members) > 1:
+            name = f"Topic {community.id + 1}: {community.members[0]}"
+            legend[name[:32] + ("…" if len(name) > 32 else "")] = topic_color(community.id)
+    legend["fact"] = FACT_COLOR
+    graph.set_legend(nodes=legend)

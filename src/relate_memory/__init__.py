@@ -26,6 +26,7 @@ from relate_memory.ingestion import MemoryUpdate, MemoryWriter
 from relate_memory.memory import (
     EntitySearchResult, Message, MemoryClient, Preference, Relation, SearchResult, new_session_id,
 )
+from relate_memory.memory.analytics import Community, GraphAnalysis, RankedEntity, SimilarPair
 from relate_memory.memory_api import AddResult, Memory, SearchResults
 from relate_memory.ontology import Ontology, load_ontology
 from relate_memory.providers import (
@@ -41,5 +42,5 @@ __all__ = [
     "Embedder", "OpenAIEmbedder", "LocalEmbedder", "TokenCounter", "ApproxTokenCounter", "HFTokenCounter",
     "MemoryClient", "MemoryWriter", "MemoryUpdate", "Agent", "Turn", "MemoryTools", "ToolCall", "TOOL_SPECS",
     "record_turn", "Message", "SearchResult", "EntitySearchResult", "Relation", "Preference",
-    "Ontology", "load_ontology", "new_session_id",
+    "Ontology", "load_ontology", "new_session_id", "GraphAnalysis", "RankedEntity", "Community", "SimilarPair",
 ]

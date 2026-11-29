@@ -24,6 +24,7 @@ from relate_memory.ingestion import MemoryUpdate, MemoryWriter
 from relate_memory.memory import (
     EntitySearchResult, Message, MemoryClient, Preference, Relation, SearchResult, new_session_id, out_of_date_note,
 )
+from relate_memory.memory.analytics import GraphAnalysis, SimilarPair, analyze_user, similar_entities
 from relate_memory.ontology import Ontology, load_ontology
 from relate_memory.providers import (
     ChatModel, Embedder, LocalEmbedder, OpenAICompatibleLLM, OpenAIEmbedder, TokenCounter,
@@ -256,6 +257,43 @@ class Memory:
                 parts.append("<from_other_conversations>\n" + "\n".join(lines) + "\n</from_other_conversations>")
         parts.append(self.client.get_context(user_id, session_id, query, max_tokens=max_tokens))
         return "\n\n".join(p for p in parts if p)
+
+    def analyze(self, user_id: str) -> GraphAnalysis:
+        """Find the user's most important entities (PageRank) and their topics (Louvain).
+
+        Runs two graph algorithms on the user's entity graph (entities linked
+        by current facts and by messages that mention both) and saves the
+        results on the entities (`pagerank`, `community`). No LLM call. Reads
+        the user's whole graph: milliseconds for a personal memory.
+
+        Args:
+            user_id: Whose memory, e.g. "alice".
+
+        Returns:
+            The entities, most important first, each with its topic number; the
+            topics (communities), biggest first; and how clearly the graph splits
+            into topics (modularity). Empty for a user without entities.
+        """
+        return analyze_user(self.client.db, user_id)
+
+    def similar_entities(self, user_id: str, min_similarity: float = 0.8, limit: int = 20) -> list[SimilarPair]:
+        """Find the user's entities that sit in similar places in the graph: maybe duplicates.
+
+        FastRP gives each entity a vector describing its neighbours (and theirs);
+        pairs of the same type, not linked to each other, with similar vectors
+        come back. A hint to check, not proof: two friends who know the same
+        people also look alike. No LLM call.
+
+        Args:
+            user_id: Whose memory, e.g. "alice".
+            min_similarity: Keep pairs at least this similar, -1 to 1, e.g. 0.8.
+            limit: The most pairs to return, e.g. 20.
+
+        Returns:
+            The pairs, most similar first, each with the neighbours both share.
+            Empty if none is similar enough.
+        """
+        return similar_entities(self.client.db, user_id, min_similarity, limit)
 
     def facts(self, user_id: str, about: str | None = None, include_ended: bool = False) -> list[Relation]:
         """Return what memory holds as true (and, if asked, what used to be true).

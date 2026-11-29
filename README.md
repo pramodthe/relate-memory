@@ -135,10 +135,30 @@ Or use the ready-made agent: `memory.agent("alice").handle_turn("chat-1", "Hi!")
 | `tools(user_id, session_id)` | memory tools for an LLM with tool calling |
 | `record_turn(...)`, `set_feedback(user_id, trace_id, "up"/"down"/None)` | reasoning memory |
 | `agent(user_id)` | the ready-made chat agent |
+| `analyze(user_id)` | graph analytics: most important entities (PageRank) and topics (Louvain) |
+| `similar_entities(user_id)` | entities in similar places in the graph (FastRP + kNN): possible duplicates to check |
 | `delete_session(user_id, session_id)`, `forget(user_id)`, `close()` | delete and close |
 
 Lower-level building blocks (`MemoryClient`, `MemoryWriter`, `MemoryTools`,
 `Agent`) are exported too.
+
+### Graph analytics
+
+Relate has no graph algorithm library, and one user's graph is small, so
+memory runs these itself, in plain Python, in milliseconds
+(`relate_memory/memory/analytics.py`; checked against networkx in the tests):
+
+- **PageRank**: which entities matter most (`memory.analyze(user_id).entities`).
+- **Louvain**: topics, groups of entities linked more to each other than to
+  the rest (`.communities`). The Streamlit graph colors entities by topic and
+  sizes them by importance.
+- **FastRP + kNN**: entities whose surroundings look alike
+  (`memory.similar_entities(user_id)`). On synthetic duplicates it ranks the
+  twin first 59% of the time, against 35% for counting shared neighbours;
+  on real memories it mostly finds look-alikes (two things bought for the
+  same dog), so treat its pairs as suggestions to check, not merges.
+
+Python only for now.
 
 ## Kotlin and Android
 

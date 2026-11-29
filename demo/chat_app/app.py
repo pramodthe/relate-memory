@@ -7,6 +7,7 @@ is separate: they only ever see their own chats, entities and preferences.
 "View" switches between the chat and a drawing of the user's knowledge graph.
 """
 
+import html
 import os
 from pathlib import Path
 
@@ -19,7 +20,8 @@ from relate_memory.ingestion import MemoryUpdate
 from relate_memory.providers.llm import LLM
 from relate_memory.memory import MemoryClient, StepRecord, format_call, new_session_id
 from relate_memory.providers import HFTokenCounter, LocalEmbedder
-from relate_memory.memory.graph_view import knowledge_graph_html
+from relate_memory.memory.analytics import analyze_user
+from relate_memory.memory.graph_view import knowledge_graph_html, topic_color
 
 # The project folder (this file is in demo/chat_app/): .env and memory.rl live there.
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -131,17 +133,23 @@ def show_memory_update(update: MemoryUpdate) -> None:
 def show_knowledge_graph(user_id: str) -> None:
     """Draw the user's knowledge graph in the page, with options to show more."""
     st.title("Knowledge graph")
-    columns = st.columns(3)
-    include_ended = columns[0].toggle("Ended facts", help="Facts and preferences that changed or were corrected, in grey.")
-    include_preferences = columns[1].toggle("Preferences", value=True)
-    include_messages = columns[2].toggle("Messages", help="The messages that stated each fact.")
+    columns = st.columns(4)
+    show_topics = columns[0].toggle(
+        "Topics", value=True,
+        help="Graph analytics: each color is a topic (Louvain: groups of things linked more to each other "
+             "than to the rest); bigger means more important (PageRank).",
+    )
+    include_ended = columns[1].toggle("Ended facts", help="Facts and preferences that changed or were corrected, in grey.")
+    include_preferences = columns[2].toggle("Preferences", value=True)
+    include_messages = columns[3].toggle("Messages", help="The messages that stated each fact.")
     st.caption(
         f"User '{user_id}'. Facts are nodes: (Anna) -SUBJECT_OF-> (RECOMMENDED) -OBJECT-> (Hotel Granvia). "
         "Drag to move, scroll to zoom, click a node to see its properties."
     )
+    analysis = analyze_user(memory.db, user_id, save=False) if show_topics else None
     html = knowledge_graph_html(
         memory.db, user_id, include_ended=include_ended,
-        include_preferences=include_preferences, include_messages=include_messages,
+        include_preferences=include_preferences, include_messages=include_messages, topics=analysis,
     )
     if html is None:
         st.info("Nothing to draw yet: chat a little, and the people, places and facts will appear here.")
@@ -149,6 +157,25 @@ def show_knowledge_graph(user_id: str) -> None:
         # The page holds text from memory (names, messages). neo4j-viz writes "<" as
         # \u003c in its data, so that text can't close the script and run (tested).
         st.iframe(html, height=620)
+        if analysis is not None and analysis.communities:
+            show_topics_list(analysis)
+
+
+def show_topics_list(analysis) -> None:
+    """List the topics in their graph colors, and the most important entities."""
+    important = [e for e in analysis.entities if e.community is not None][:6]
+    st.markdown("**Most important** (PageRank): " + ", ".join(f"{e.name} ({e.pagerank:.2f})" for e in important))
+    lines = []
+    for c in analysis.communities:
+        if len(c.members) < 2:
+            continue  # one-entity topics add nothing to read
+        names = ", ".join(html.escape(n) for n in c.members[:8]) + (" …" if len(c.members) > 8 else "")
+        lines.append(f'<span style="color:{topic_color(c.id)}">●</span> <b>Topic {c.id + 1}</b>: {names}')
+    if lines:
+        # Names come from chats, so they are escaped before going into the HTML.
+        st.markdown("<br>".join(lines), unsafe_allow_html=True)
+    st.caption(f"Modularity {analysis.modularity:.2f}: how clearly the graph splits into topics "
+               "(about 0.3 or more is a clear split). The user is linked to everything, so belongs to no topic.")
 
 
 memory = load_memory()
