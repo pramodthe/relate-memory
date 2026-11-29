@@ -47,9 +47,13 @@ LIMIT 1
 # OPTIONAL MATCH with $replaces_id = null finds nothing, so FOREACH + CASE
 # (our "if") only supersedes when there is an old preference.
 # old.valid_until = p.valid_from: the old one ends exactly when the new one starts.
+# valid_from is when the stating message was written (imported history keeps
+# its own dates, as facts do), or now when there is no message.
 ADD_PREFERENCE = f"""
 MERGE (u:User {{id: $user_id}})
   ON CREATE SET u.created_at = datetime()
+WITH u
+OPTIONAL MATCH (u)-[:HAS_CONVERSATION]->(:Conversation)-[:HAS_MESSAGE]->(msg:Message {{id: $message_id}})
 CREATE (p:Preference {{
     id:                randomUUID(),
     category:          $category,
@@ -59,7 +63,7 @@ CREATE (p:Preference {{
     embedding:         $embedding,
     source_message_id: $message_id,
     evidence:          $evidence,
-    valid_from:        datetime()
+    valid_from:        coalesce(msg.created_at, datetime())
 }})
 CREATE (u)-[:HAS_PREFERENCE]->(p)
 

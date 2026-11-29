@@ -2,6 +2,8 @@ package io.github.pramodthe.relatememory.memory
 
 import io.github.pramodthe.relatememory.generated.EntitiesCypher as Cypher
 import io.github.pramodthe.relatememory.graph.Database
+import io.github.pramodthe.relatememory.text.STOPWORDS
+import io.github.pramodthe.relatememory.text.words
 import java.time.OffsetDateTime
 
 // The full-text search must name a limit. It ranks only this user's entities,
@@ -150,7 +152,33 @@ fun outOfDateNote(ended: List<Relation>): String {
     return if (parts.isEmpty()) "" else " [out of date: ${parts.joinToString("; ")}]"
 }
 
-private val WORD = Regex("[a-z0-9]+")
+/**
+ * Return the words entity search looks for in a text, at most 30.
+ *
+ * Lowercase words only (letters, digits, marks, in any language), so nothing
+ * in a message can be read as full-text query syntax (AND, OR, quotes, *, ~).
+ * Words the index ignores ("the", "is") are dropped before the cap, so a long
+ * message's later names still count.
+ *
+ * @param text A word, a few words, or a whole message, e.g. "Is the Granvia in Zürich?".
+ * @return Each word once, in order, e.g. ["granvia", "zürich"]. Empty if none.
+ */
+/**
+ * Is [new] the replacement of the ended [old]: same type, one end kept, the other changed?
+ *
+ * Normally the subject is kept ("user WORKS_AT Acme" -> "user WORKS_AT Google").
+ * For a symmetric type either end can be the kept one, and the new fact may be
+ * stored the other way round ("user PARTNER_OF Alex" -> "Sam PARTNER_OF user").
+ */
+private fun replaces(new: Relation, old: Relation, symmetric: Boolean): Boolean {
+    if (new.type != old.type) return false
+    val (ns, nt) = new.source.lowercase() to new.target.lowercase()
+    val (os, ot) = old.source.lowercase() to old.target.lowercase()
+    if (ns == os && nt != ot) return true
+    return symmetric && ((nt == os && ns != ot) || (ns == ot && nt != os) || (nt == ot && ns != os))
+}
+
+fun searchWords(text: String): List<String> = words(text).distinct().filter { it !in STOPWORDS }.take(30)
 
 /**
  * Long-term memory of entities and the facts between them, per user.
@@ -188,17 +216,27 @@ class EntityMemory(private val db: Database) {
      *
      * A fact is stored once: saying it again raises its support (the same
      * message twice counts once), and who said it is counted, so the agent's
-     * own words never pass for the user's. Call [addMentions] first: a fact
-     * whose entities don't both exist is quietly skipped, and so is a fact
-     * from an entity to itself.
+     * own words never pass for the user's. A fact of a symmetric type is
+     * stored once whichever way it is said ("Anna SIBLING_OF user" = "user
+     * SIBLING_OF Anna"). Call [addMentions] first: a fact whose entities don't
+     * both exist is quietly skipped, and so is a fact from an entity to itself.
      *
-     * @return The facts that were stored, with their ids and support so far.
+     * @param symmetric Relation types whose direction doesn't matter, e.g. {"SIBLING_OF"}.
+     * @return The facts that were stored (a symmetric one in the direction it
+     *     was first stored), with their ids and support so far.
      */
-    fun addRelations(messageId: String, relations: List<Relation>): List<Relation> {
-        val cleaned = relations.filter { normalizeRelationType(it.type).isNotEmpty() }.map {
+    fun addRelations(messageId: String, relations: List<Relation>, symmetric: Set<String> = emptySet()): List<Relation> {
+        val said = mutableSetOf<Triple<String, String, String>>()
+        val cleaned = relations.mapNotNull {
+            val type = normalizeRelationType(it.type)
+            if (type.isEmpty()) return@mapNotNull null
+            val (s, t) = it.source.trim().lowercase() to it.target.trim().lowercase()
+            // The same symmetric fact, said the other way round in this message: stored once.
+            if (type in symmetric && Triple(type, t, s) in said) return@mapNotNull null
+            said += Triple(type, s, t)
             mapOf(
-                "source" to it.source, "type" to normalizeRelationType(it.type), "target" to it.target,
-                "confidence" to it.confidence, "evidence" to it.evidence,
+                "source" to it.source, "type" to type, "target" to it.target,
+                "confidence" to it.confidence, "evidence" to it.evidence, "symmetric" to (type in symmetric),
             )
         }
         if (cleaned.isEmpty()) return emptyList()
@@ -348,10 +386,7 @@ class EntityMemory(private val db: Database) {
         symmetric: Set<String> = emptySet(),
     ): List<EndedFact> {
         val ends = ended.map { end ->
-            val replacement = newFacts.firstOrNull {
-                it.type == end.fact.type && it.source.lowercase() == end.fact.source.lowercase() &&
-                    it.target.lowercase() != end.fact.target.lowercase()
-            }
+            val replacement = newFacts.firstOrNull { replaces(it, end.fact, it.type in symmetric) }
             mapOf(
                 "source" to end.fact.source, "type" to end.fact.type, "target" to end.fact.target,
                 "correction" to end.correction, "replaced_by_id" to replacement?.id,
@@ -384,9 +419,7 @@ class EntityMemory(private val db: Database) {
      * @return Best match first. Empty if no word matches.
      */
     fun search(userId: String, text: String, limit: Int = 10, facts: Int = 2): List<EntitySearchResult> {
-        // Lowercase words only: then nothing in the message can be read as
-        // full-text query syntax (AND, OR, quotes, *, ~ ...).
-        val words = WORD.findAll(text.lowercase()).map { it.value }.distinct().take(30).toList()
+        val words = searchWords(text)
         if (words.isEmpty()) return emptyList()
         val rows = db.run(
             Cypher.SEARCH_ENTITIES,

@@ -19,7 +19,11 @@ import io.github.pramodthe.relatememory.memory.Relation
 import io.github.pramodthe.relatememory.memory.SearchMode
 import io.github.pramodthe.relatememory.memory.ToolCallRecord
 import io.github.pramodthe.relatememory.memory.Trace
+import io.github.pramodthe.relatememory.memory.EntityMatch
 import io.github.pramodthe.relatememory.memory.containsWords
+import io.github.pramodthe.relatememory.memory.judgeAlias
+import io.github.pramodthe.relatememory.memory.judgeRole
+import io.github.pramodthe.relatememory.memory.searchWords
 import io.github.pramodthe.relatememory.memory.decide
 import io.github.pramodthe.relatememory.memory.formatCall
 import io.github.pramodthe.relatememory.memory.messageLine
@@ -34,7 +38,9 @@ import io.github.pramodthe.relatememory.memory.shorten
 import io.github.pramodthe.relatememory.memory.timeAgo
 import io.github.pramodthe.relatememory.ontology.loadDefaultOntology
 import io.github.pramodthe.relatememory.providers.ApproxTokenCounter
+import io.github.pramodthe.relatememory.text.hasWord
 import io.github.pramodthe.relatememory.text.splitIntoChunks
+import io.github.pramodthe.relatememory.text.words
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -205,6 +211,9 @@ class GoldenParityTest {
             PastTask(Trace("t1", "s1", "  Which hotel did my sister suggest? ", "Anna suggested ".repeat(30), true, 1,
                 completedAt = OffsetDateTime.of(2024, 3, 2, 0, 0, 0, 0, utc), score = 0.87654, feedback = "up"), calls),
             PastTask(Trace("t2", "s2", "Where do I live?", "Tokyo.", true, 1, score = 0.8), calls.take(1)),
+            PastTask(Trace("t3", "s3", "Imported question", "Yes.", true, 1, score = 0.81,
+                completedAt = OffsetDateTime.of(2026, 1, 5, 0, 0, 0, 0, utc),
+                askedAt = OffsetDateTime.of(2023, 7, 9, 0, 0, 0, 0, utc)), calls.take(1)),
         )
         assertEquals(golden["past_tasks_block"]!!.str(), pastTasksBlock(past))
         cases("shorten").forEach { (text, n, expected) ->
@@ -246,6 +255,27 @@ class GoldenParityTest {
             assertEquals(flag.str(), decide(a.str()!!, b.str()!!, 1))
         }
         cases("relation_types").forEach { (name, expected) -> assertEquals(expected.str(), normalizeRelationType(name.str()!!)) }
+    }
+
+    @Test
+    fun wordsInAnyLanguage() {
+        cases("words").forEach { (text, expected) -> assertEquals(expected.strings(), words(text.str()!!), text.str()) }
+        cases("search_words").forEach { (text, expected) -> assertEquals(expected.strings(), searchWords(text.str()!!), text.str()) }
+        cases("has_word").forEach { (text, phrase, expected) ->
+            assertEquals(expected.jsonPrimitive.booleanOrNull, hasWord(text.str()!!, phrase.str()!!), "${text.str()} / ${phrase.str()}")
+        }
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun roleWordAndAliasJudging() {
+        fun matches(ms: List<EntityMatch>) = ms.map { listOf(it.action, it.kept, it.other, it.shared) }
+        cases("judge_role").forEach { (row, expected) ->
+            assertEquals(plain(expected), matches(judgeRole(plain(row) as Map<String, Any?>)))
+        }
+        cases("judge_alias").forEach { (row, expected) ->
+            assertEquals(plain(expected), judgeAlias(plain(row) as Map<String, Any?>)?.let { matches(listOf(it))[0] })
+        }
     }
 }
 

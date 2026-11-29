@@ -36,3 +36,15 @@ WHERE $include_ended OR f.valid_until IS NULL
 RETURN m, states, f
 LIMIT $limit
 """
+
+# Answers (reasoning memory): the latest answered questions, each with the
+# entities its tool calls looked up:
+# (:ReasoningTrace)-[:HAS_STEP]->(:ReasoningStep)-[:TOUCHED]->(:Entity).
+# Answers that used no memory tool touch nothing and are not drawn.
+TRACES = """
+MATCH (:User {id: $user_id})-[:HAS_TRACE]->(t:ReasoningTrace)
+WITH t ORDER BY t.completed_at DESC LIMIT 30
+MATCH (t)-[has:HAS_STEP]->(s:ReasoningStep)-[touched:TOUCHED]->(e:Entity)
+RETURN t, has, s, touched, e
+LIMIT $limit
+"""

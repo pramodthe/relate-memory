@@ -96,10 +96,13 @@ CALL (t) {
 RETURN t.id AS id
 """
 
+# asked_at: when the question was asked (its message's time), else when the
+# trace was saved; they differ for imported or replayed conversations.
 TRACE_COLUMNS = """
 t.id AS id, t.session_id AS session_id, t.task AS task, t.outcome AS outcome,
 t.success AS success, t.step_count AS step_count, t.completed_at AS completed_at,
-t.feedback AS feedback
+t.feedback AS feedback,
+coalesce(head([(t)-[:INITIATED_BY]->(q:Message) | q.created_at]), t.completed_at) AS asked_at
 """
 
 # A user's traces, newest first.

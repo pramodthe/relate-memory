@@ -48,16 +48,20 @@ WITH c
 OPTIONAL MATCH (c)-[:HAS_MESSAGE]->(last:Message)
 WHERE NOT (last)-[:NEXT_MESSAGE]->()
 
-// (d) Create the new message and attach it to the conversation.
+// (d) Create the new message and attach it to the conversation. Its position
+//     comes from a counter on the conversation, so a deleted last message's
+//     number is never given again (a saved summary remembers numbers);
+//     last.position + 1 is for conversations saved before the counter.
 CREATE (m:Message {{
     id:         randomUUID(),
     role:       $role,
     content:    $content,
     embedding:  $embedding,
     created_at: coalesce($created_at, datetime()),
-    position:   coalesce(last.position + 1, 0)
+    position:   coalesce(c.next_position, last.position + 1, 0)
 }})
 CREATE (c)-[:HAS_MESSAGE]->(m)
+SET c.next_position = m.position + 1
 
 // (d2) Its chunks: sentence-size pieces with their own embeddings, which is
 //      what search looks up ($chunks: [{{text, embedding, position}}]).
@@ -86,7 +90,7 @@ RETURN {MESSAGE_COLUMNS}
 DELETE_MESSAGE = """
 // (a) Find the message (only in this user's conversations), and its
 //     neighbours on both sides (either may be null).
-MATCH (:User {id: $user_id})-[:HAS_CONVERSATION]->(c:Conversation)-[:HAS_MESSAGE]->(m:Message {id: $message_id})
+MATCH (u:User {id: $user_id})-[:HAS_CONVERSATION]->(c:Conversation)-[:HAS_MESSAGE]->(m:Message {id: $message_id})
 OPTIONAL MATCH (prev:Message)-[:NEXT_MESSAGE]->(m)
 OPTIONAL MATCH (m)-[:NEXT_MESSAGE]->(next:Message)
 
@@ -96,16 +100,37 @@ FOREACH (_ IN CASE WHEN prev IS NOT NULL AND next IS NOT NULL THEN [1] ELSE [] E
 FOREACH (_ IN CASE WHEN prev IS NULL AND next IS NOT NULL THEN [1] ELSE [] END |
     CREATE (c)-[:FIRST_MESSAGE]->(next))
 
-// (c) Delete m's chunks, then m. DETACH also removes its old relationships, including
+// (c) Copies of its words: the trace of the question it asked (its task is
+//     the question's text), and the quote of preferences learned from it
+//     (the preference itself stays, like facts).
+CALL (m) {
+  MATCH (t:ReasoningTrace)-[:INITIATED_BY]->(m)
+  OPTIONAL MATCH (t)-[:HAS_STEP]->(s:ReasoningStep)
+  OPTIONAL MATCH (s)-[:USES_TOOL]->(call:ToolCall)
+  DETACH DELETE t, s, call
+}
+CALL (u, m) { MATCH (u)-[:HAS_PREFERENCE]->(p:Preference {source_message_id: m.id}) SET p.evidence = null }
+
+// (c2) Delete m's chunks, then m. DETACH also removes its old relationships, including
 //     prev->m, m->next and (if it was first) FIRST_MESSAGE->m.
 CALL (m) { MATCH (m)-[:HAS_CHUNK]->(chunk:Chunk) DETACH DELETE chunk }
 DETACH DELETE m
+
+// (d) The saved summary may quote the deleted message: drop it (the next
+//     summary is made again from the messages that are left).
+REMOVE c.summary, c.summary_until, c.summary_updated_at
 RETURN count(*) AS deleted
 """
 
 # DETACH DELETE removes the nodes AND all their relationships.
 DELETE_CONVERSATION = """
-MATCH (:User {id: $user_id})-[:HAS_CONVERSATION]->(c:Conversation {session_id: $session_id})
+MATCH (u:User {id: $user_id})-[:HAS_CONVERSATION]->(c:Conversation {session_id: $session_id})
+// Preferences learned here stay, without the quote of the user's words.
+CALL (u, c) {
+  MATCH (c)-[:HAS_MESSAGE]->(said:Message)
+  MATCH (u)-[:HAS_PREFERENCE]->(p:Preference {source_message_id: said.id})
+  SET p.evidence = null
+}
 OPTIONAL MATCH (c)-[:HAS_MESSAGE]->(m:Message)
 OPTIONAL MATCH (m)-[:HAS_CHUNK]->(chunk:Chunk)
 DETACH DELETE c, m, chunk
@@ -138,6 +163,17 @@ ORDER BY length(path)
 GET_LAST_MESSAGES = f"""
 MATCH (:User {{id: $user_id}})-[:HAS_CONVERSATION]->(:Conversation {{session_id: $session_id}})
       -[:HAS_MESSAGE]->(m:Message)
+WITH m ORDER BY m.position DESC LIMIT $n
+RETURN {MESSAGE_COLUMNS}
+ORDER BY m.position ASC
+"""
+
+# The last N messages before a position (the messages just before one message,
+# even when later ones were already saved, as when importing a long chat).
+GET_MESSAGES_BEFORE = f"""
+MATCH (:User {{id: $user_id}})-[:HAS_CONVERSATION]->(:Conversation {{session_id: $session_id}})
+      -[:HAS_MESSAGE]->(m:Message)
+WHERE m.position < $position
 WITH m ORDER BY m.position DESC LIMIT $n
 RETURN {MESSAGE_COLUMNS}
 ORDER BY m.position ASC
@@ -195,13 +231,15 @@ RETURN a.id AS before_id, b.id AS after_id
 SEARCH_CANDIDATES = """
 CALL () {
   MATCH (:User {id: $user_id})-[:HAS_CONVERSATION]->(c:Conversation)-[:HAS_MESSAGE]->(m:Message)
-  WHERE $session_id IS NULL OR c.session_id = $session_id
+  WHERE ($session_id IS NULL OR c.session_id = $session_id)
+    AND ($exclude_session_id IS NULL OR c.session_id <> $exclude_session_id)
   SEARCH m IN (VECTOR INDEX __MESSAGE_INDEX__ FOR $query_embedding LIMIT $candidates)
   RETURN m
   UNION
   MATCH (:User {id: $user_id})-[:HAS_CONVERSATION]->(c:Conversation)-[:HAS_MESSAGE]->(m:Message)
         -[:HAS_CHUNK]->(chunk:Chunk)
-  WHERE $session_id IS NULL OR c.session_id = $session_id
+  WHERE ($session_id IS NULL OR c.session_id = $session_id)
+    AND ($exclude_session_id IS NULL OR c.session_id <> $exclude_session_id)
   SEARCH chunk IN (VECTOR INDEX __CHUNK_INDEX__ FOR $query_embedding LIMIT $candidates)
   RETURN m
 }

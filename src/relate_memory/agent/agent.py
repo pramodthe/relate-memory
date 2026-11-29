@@ -15,7 +15,6 @@ system message) and on request (the tools in step 3).
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -23,6 +22,8 @@ from typing import Any
 from relate_memory.ingestion import ConversationSummarizer, MemoryUpdate, MemoryWriter
 from relate_memory.providers.llm import LLM
 from relate_memory.memory import MemoryClient, Message, StepRecord, ToolCallRecord
+from relate_memory.ontology import Ontology
+from relate_memory.text.words import has_word
 
 from .prompts import NO_ANSWER, OUT_OF_ROUNDS_NOTE, SYSTEM_PROMPT, TOOLS_GUIDE
 from .tool_specs import TOOL_SPECS
@@ -61,7 +62,7 @@ def mark_useful(calls: list[ToolCall], question: str, answer: str) -> None:
     question, answer = question.lower(), answer.lower()
 
     def said(name: str, text: str) -> bool:
-        return re.search(rf"\b{re.escape(name)}\b", text) is not None
+        return has_word(text, name)  # whole words; also "C++" and "C#"
 
     for call in calls:
         names = {n.lower() for n in call.touched} - {"user"}
@@ -139,6 +140,7 @@ class Agent:
         write_memory: bool = True,
         record_reasoning: bool = True,
         use_past_tasks: bool = True,
+        ontology: Ontology | None = None,
     ) -> None:
         self.memory = memory
         self.llm = llm
@@ -149,7 +151,8 @@ class Agent:
         self.max_tool_rounds = max_tool_rounds
         # Writing memory costs one extra LLM call per message; turn off to save time.
         # Its settings (how much context extraction gets) live on the writer.
-        self.writer = MemoryWriter(memory, llm, user_id) if write_memory else None
+        # `ontology` (None = the built-in one) decides which facts it may store.
+        self.writer = MemoryWriter(memory, llm, user_id, ontology=ontology) if write_memory else None
         # Whole-conversation summaries, made only when the LLM asks for one (a tool).
         self.summarizer = ConversationSummarizer(memory, llm)
         # Recording how each turn was answered costs no LLM call (graph writes only).

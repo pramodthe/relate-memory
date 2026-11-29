@@ -27,6 +27,8 @@ from datetime import datetime
 from typing import Any
 
 from relate_memory.graph import Database
+from relate_memory.text.words import STOPWORDS
+from relate_memory.text.words import words as text_words
 
 from . import entities_cypher as cypher
 from .conversations import Message, message_from_row
@@ -189,7 +191,9 @@ class EntityMemory:
         )
         return [_to_entity(row) for row in rows]
 
-    def add_relations(self, message_id: str, relations: list[Relation]) -> list[Relation]:
+    def add_relations(
+        self, message_id: str, relations: list[Relation], symmetric: set[str] | frozenset[str] = frozenset(),
+    ) -> list[Relation]:
         """Store facts between entities, as said in this message.
 
         Writes (:Entity)-[:SUBJECT_OF]->(:Fact {type: "RECOMMENDED"})-[:OBJECT]->(:Entity)
@@ -201,7 +205,8 @@ class EntityMemory:
         Who said it is counted too (`user_support`, `assistant_support`,
         from the message's role), so the agent's own words never pass for
         the user's. Facts follow merges, so a fact about "Granvia" lands on
-        "Hotel Granvia".
+        "Hotel Granvia". A fact of a symmetric type is stored once whichever
+        way it is said ("Anna SIBLING_OF user" = "user SIBLING_OF Anna").
 
         Call add_mentions first: a fact whose two entities don't both exist is
         quietly skipped, and so is a fact from an entity to itself.
@@ -209,17 +214,24 @@ class EntityMemory:
         Args:
             message_id: The message that states the facts (linked as evidence, STATES).
             relations: e.g. [Relation("sister", "RECOMMENDED", "Hotel Granvia", confidence=0.9)].
+            symmetric: Relation types whose direction doesn't matter, e.g. {"SIBLING_OF"}.
 
         Returns:
-            The facts that were stored, with their ids and support so far.
+            The facts that were stored (a symmetric one in the direction it
+            was first stored), with their ids and support so far.
             Skipped facts are not in the list.
         """
-        cleaned = [
-            {"source": r.source, "type": normalize_relation_type(r.type), "target": r.target, "confidence": r.confidence,
-             "evidence": r.evidence}
-            for r in relations
-            if normalize_relation_type(r.type)
-        ]
+        cleaned, said = [], set()
+        for r in relations:
+            kind = normalize_relation_type(r.type)
+            if not kind:
+                continue
+            ends = (r.source.strip().lower(), r.target.strip().lower())
+            if kind in symmetric and (kind, ends[1], ends[0]) in said:
+                continue  # the same symmetric fact, said the other way round in this message
+            said.add((kind, *ends))
+            cleaned.append({"source": r.source, "type": kind, "target": r.target, "confidence": r.confidence,
+                            "evidence": r.evidence, "symmetric": kind in symmetric})
         if not cleaned:
             return []
         rows = self._db.run(cypher.ADD_FACTS, message_id=message_id, relations=cleaned)
@@ -459,11 +471,7 @@ class EntityMemory:
         """
         ends = []
         for end in ended:
-            replacement = next(
-                (f for f in new_facts if f.type == end.fact.type and f.source.lower() == end.fact.source.lower()
-                 and f.target.lower() != end.fact.target.lower()),
-                None,
-            )
+            replacement = next((f for f in new_facts if _replaces(f, end.fact, f.type in symmetric)), None)
             ends.append({
                 "source": end.fact.source, "type": end.fact.type, "target": end.fact.target,
                 "correction": end.correction, "replaced_by_id": replacement.id if replacement else None,
@@ -504,10 +512,7 @@ class EntityMemory:
             text ("Anna RECOMMENDED Hotel Granvia") and a score that only ranks
             the results of this one search. Empty if no word matches.
         """
-        # Lowercase words only: then nothing in the message can be read as
-        # full-text query syntax (AND, OR, quotes, *, ~ ...). "the", "is"... are
-        # dropped by the index's analyzer.
-        words = list(dict.fromkeys(re.findall(r"[a-z0-9]+", text.casefold())))[:30]
+        words = search_words(text)
         if not words:
             return []
         rows = self._db.run(
@@ -515,6 +520,39 @@ class EntityMemory:
             search=" OR ".join(words), candidates=FULLTEXT_CANDIDATES, user_id=user_id, limit=limit, facts=facts,
         )
         return [EntitySearchResult(r["name"], r["type"], r["facts"], r["score"], r["fact_ids"]) for r in rows]
+
+
+def _replaces(new: Relation, old: Relation, symmetric: bool) -> bool:
+    """Is `new` the replacement of the ended `old`: same type, one end kept, the other changed?
+
+    Normally the subject is kept ("user WORKS_AT Acme" -> "user WORKS_AT
+    Google"). For a symmetric type either end can be the kept one, and the new
+    fact may be stored the other way round ("user PARTNER_OF Alex" -> "Sam
+    PARTNER_OF user", stored in the direction it was first said).
+    """
+    if new.type != old.type:
+        return False
+    ns, nt, os_, ot = new.source.lower(), new.target.lower(), old.source.lower(), old.target.lower()
+    if ns == os_ and nt != ot:
+        return True
+    return symmetric and ((nt == os_ and ns != ot) or (ns == ot and nt != os_) or (nt == ot and ns != os_))
+
+
+def search_words(text: str) -> list[str]:
+    """Return the words entity search looks for in a text, at most 30.
+
+    Lowercase words only (letters, digits, marks, in any language), so
+    nothing in a message can be read as full-text query syntax (AND, OR,
+    quotes, *, ~ ...). Words the index ignores ("the", "is") are dropped
+    before the cap, so a long message's later names still count.
+
+    Args:
+        text: A word, a few words, or a whole message, e.g. "Is the Granvia in Zürich?".
+
+    Returns:
+        Each word once, in order, e.g. ["granvia", "zürich"]. Empty if none.
+    """
+    return [w for w in dict.fromkeys(text_words(text)) if w not in STOPWORDS][:30]
 
 
 def _parse_fact(text: str | None) -> Relation | None:

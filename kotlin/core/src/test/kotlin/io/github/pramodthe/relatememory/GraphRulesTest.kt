@@ -1,6 +1,7 @@
 package io.github.pramodthe.relatememory
 
 import io.github.pramodthe.relatememory.generated.ResolutionCypher
+import io.github.pramodthe.relatememory.memory.EntityMatch
 import io.github.pramodthe.relatememory.memory.MemoryClient
 import kotlinx.coroutines.runBlocking
 import java.time.OffsetDateTime
@@ -139,5 +140,54 @@ CREATE (:User {id: ${'$'}o})-[:HAS_CONVERSATION]->(:Conversation {id: randomUUID
         assertEquals(0L, client.count("MATCH (c:Conversation) WHERE c.session_id IN ['rv-1','rv-empty'] RETURN count(c) AS c"))
         assertEquals(0L, client.count("MATCH (u:User {id: \$u}) RETURN count(u) AS c", "u" to u))
         assertEquals(1L, client.count("MATCH (:User {id: \$o})-->(:Conversation)-->(m:Message) RETURN count(m) AS c", "o" to other))
+    }
+
+    private fun MemoryClient.addPerson(key: String, name: String, relation: String) =
+        db.run("""
+            MATCH (u:Entity {user_id: ${'$'}u, key: 'user'})
+            CREATE (p:Entity {id: randomUUID(), user_id: ${'$'}u, key: ${'$'}key, name: ${'$'}name, type: 'PERSON'})
+            CREATE (f:Fact {id: randomUUID(), user_id: ${'$'}u, type: ${'$'}relation})
+            CREATE (p)-[:SUBJECT_OF]->(f)-[:OBJECT]->(u)""", "u" to u, "key" to key, "name" to name, "relation" to relation)
+
+    private fun MemoryClient.giveAnnaTheAliasSister() =
+        db.run("MATCH (e:Entity {user_id: \$u, key: 'anna'}) SET e.aliases = ['sister'], e.alias_keys = ['sister']", "u" to u)
+
+    private fun List<EntityMatch>.actions() = map { Triple(it.action, it.other, it.kept) }.toSet()
+
+    @Test
+    fun aRoleWordMergesOnlyIntoThePersonWithThatAlias() = withClient { client ->
+        client.giveAnnaTheAliasSister()
+        val found = client.longTerm.resolver.resolveDuplicates(u, symmetric = setOf("SIBLING_OF")).actions()
+        assertTrue(Triple("merged", "sister", "Anna") in found, found.toString())
+    }
+
+    @Test
+    fun aDifferentRelativeWithTheSameRelationIsNeverMerged() = withClient { client ->
+        client.giveAnnaTheAliasSister()
+        client.addPerson("brother", "brother", "SIBLING_OF")
+        val found = client.longTerm.resolver.resolveDuplicates(u, symmetric = setOf("SIBLING_OF")).actions()
+        assertTrue(Triple("merged", "brother", "Anna") !in found && Triple("flagged", "brother", "Anna") in found, found.toString())
+        assertEquals(1L, client.count("MATCH (e:Entity {user_id: \$u, key: 'brother'}) WHERE NOT (e)-[:MERGED_INTO]->() RETURN count(e) AS c", "u" to u))
+    }
+
+    @Test
+    fun momAndDadAreNotMergedIntoTheOneNamedParent() = withClient { client ->
+        client.addPerson("dad", "dad", "PARENT_OF")
+        client.addPerson("linda", "Linda", "PARENT_OF")
+        val found = client.longTerm.resolver.resolveDuplicates(u).actions()
+        assertTrue(found.none { it.first == "merged" }, found.toString())
+        assertTrue(Triple("flagged", "mom", "Linda") in found && Triple("flagged", "dad", "Linda") in found, found.toString())
+    }
+
+    @Test
+    fun mergingKeepsTheQuoteOfEachMessage() = withClient { client ->
+        client.db.run("""MATCH (c:Conversation {session_id: 'rv-1'}), (fb:Fact {id: 'rv-fb'})
+            CREATE (c)-[:HAS_MESSAGE]->(m2:Message {id: 'rv-m2', role: 'user', content: 'Anna loved the granvia',
+                                                    position: 1, created_at: datetime('2024-03-02T10:00:00Z')})
+            CREATE (m2)-[:STATES {evidence: 'Anna loved the granvia'}]->(fb)""")
+        val ids = client.entityIds()
+        client.db.run(ResolutionCypher.MERGE_ENTITIES, "old_id" to ids["the granvia"], "keep_id" to ids["hotel granvia"])
+        val quotes = client.db.run("MATCH (:Message {id: 'rv-m2'})-[s:STATES]->(:Fact {id: 'rv-fa'}) RETURN s.evidence AS e")
+        assertEquals(listOf("Anna loved the granvia"), quotes.map { it["e"] })
     }
 }

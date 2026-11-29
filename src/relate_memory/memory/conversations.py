@@ -32,6 +32,16 @@ SEARCH_MODE = "rrf"  # the default: best MRR and fewest regressions in our retri
 RRF_K = 60  # the usual constant: dampens the difference between the top ranks
 
 
+# The similarity floor for message search, on Relate's 0-1 scale
+# ((1 + cosine) / 2). Measured with the local embedder on 20 LongMemEval
+# questions: every message holding an answer scored 0.64 or more, while the
+# best match for a question the user never talked about scored 0.49-0.68
+# (median 0.56). At 0.6 all answers are kept and 84% of unrelated questions
+# find nothing, instead of almost none at 0.5 (cosine 0). Other embedders use
+# the scale differently: pass min_score to search() to tune it.
+MIN_SCORE = 0.6
+
+
 def rank_candidates(rows: list[dict[str, Any]], mode: str, min_score: float) -> list[tuple[str, float]]:
     """Order candidate messages by one combination of their two scores.
 
@@ -177,8 +187,14 @@ class ShortTermMemory:
     def delete_message(self, user_id: str, message_id: str) -> bool:
         """Delete one of a user's messages and reconnect the chain around it.
 
-        Positions are not renumbered, so a gap is left (0, 1, 3, ...).
-        Ordering still works, because only the order of the numbers matters.
+        Positions are not renumbered and never given again, so a gap is left
+        (0, 1, 3, ...); ordering still works, because only the order of the
+        numbers matters. Copies of its words go too: the conversation's saved
+        summary (the next one is made again from what is left), the reasoning
+        trace of the question it asked, and the quote kept with preferences
+        learned from it. Facts and preferences learned from it stay in
+        long-term memory. Limit: tool results recorded with answers to other
+        questions may still quote it.
 
         Args:
             user_id: Whose message, e.g. "default".
@@ -193,8 +209,9 @@ class ShortTermMemory:
     def delete_conversation(self, user_id: str, session_id: str) -> None:
         """Delete one of a user's conversations and all its messages.
 
-        The entities and facts extracted from it stay (they are long-term
-        memory); EntityMemory.delete_unmentioned(user_id) removes the orphans.
+        The entities, facts and preferences extracted from it stay (they are
+        long-term memory; preferences lose the quote of the user's words);
+        EntityMemory.delete_unmentioned(user_id) removes orphaned entities.
 
         Args:
             user_id: Whose conversation, e.g. "default".
@@ -251,6 +268,24 @@ class ShortTermMemory:
             Up to n messages, oldest first. Empty if the user has no such session.
         """
         rows = self._db.run(cypher.GET_LAST_MESSAGES, user_id=user_id, session_id=session_id, n=n)
+        return [message_from_row(row) for row in rows]
+
+    def get_before(self, user_id: str, session_id: str, position: int, n: int) -> list[Message]:
+        """Return the `n` messages just before a position in one conversation.
+
+        Unlike get_last, this works for any message, also one followed by
+        messages saved after it (a long chat imported at once).
+
+        Args:
+            user_id: Whose conversation, e.g. "default".
+            session_id: Which conversation.
+            position: The message's position; only earlier messages come back, e.g. 40.
+            n: How many messages, e.g. 20.
+
+        Returns:
+            Up to n messages, oldest first. Empty if there are none before it.
+        """
+        rows = self._db.run(cypher.GET_MESSAGES_BEFORE, user_id=user_id, session_id=session_id, position=position, n=n)
         return [message_from_row(row) for row in rows]
 
     def get_since(self, user_id: str, session_id: str, minutes: int) -> list[Message]:
@@ -384,8 +419,9 @@ class ShortTermMemory:
         query: str,
         session_id: str | None = None,
         limit: int = 5,
-        min_score: float = 0.5,
+        min_score: float = MIN_SCORE,
         mode: str = SEARCH_MODE,
+        exclude_session_id: str | None = None,
     ) -> list[SearchResult]:
         """Find messages by meaning, each with the message before and after it.
 
@@ -411,8 +447,11 @@ class ShortTermMemory:
             session_id: Search only this conversation; None searches all of this user's.
             limit: The most hits to return, e.g. 5.
             min_score: The similarity floor, 0 to 1 ((1 + cosine) / 2): a message
-                is kept if its whole or its best chunk clears it.
+                is kept if its whole or its best chunk clears it, e.g. 0.6
+                (MIN_SCORE; 0.5 is cosine 0, so it keeps almost everything).
             mode: How to combine the two scores, one of SEARCH_MODES, e.g. "rrf".
+            exclude_session_id: Leave out this conversation, e.g. the current
+                one when looking in the others; None leaves nothing out.
 
         Returns:
             The hits, best first. Each has the message, its session, its score
@@ -433,6 +472,7 @@ class ShortTermMemory:
             query_embedding=self._embedder.embed(query),
             user_id=user_id,
             session_id=session_id,
+            exclude_session_id=exclude_session_id,
         )
         scored = rank_candidates(candidates, mode, min_score)[:limit]
         if not scored:

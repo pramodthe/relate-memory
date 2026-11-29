@@ -568,7 +568,7 @@
   "find_entities(query=\"hotel\", n=3, deep=true, x=null, names=[\"a\", \"\\u00e9\"])",
   "summarize_conversation()"
  ],
- "past_tasks_block": "<similar_past_tasks>\nEarlier questions like this one, from other conversations, with the tool calls that found their answers. Use them as hints on where to look. The facts may have changed since, so look again rather than repeating an old answer.\n- \"Which hotel did my sister suggest?\" (2024-03-02, similarity 0.88, the user confirmed this answer)\n  found by: find_entities(query=\"hotel\", n=3, deep=true, x=null, names=[\"a\", \"\\u00e9\"]) -> Hotel Granvia (location): Anna RECOMMENDED Hotel Granvia word word word word word word word word word word word word ...\n  found by: summarize_conversation() -> short\n  answered: Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested An...\n- \"Where do I live?\" (similarity 0.80)\n  found by: find_entities(query=\"hotel\", n=3, deep=true, x=null, names=[\"a\", \"\\u00e9\"]) -> Hotel Granvia (location): Anna RECOMMENDED Hotel Granvia word word word word word word word word word word word word ...\n  answered: Tokyo.\n</similar_past_tasks>",
+ "past_tasks_block": "<similar_past_tasks>\nEarlier questions like this one, from other conversations, with the tool calls that found their answers. Use them as hints on where to look. The facts may have changed since, so look again rather than repeating an old answer.\n- \"Which hotel did my sister suggest?\" (2024-03-02, similarity 0.88, the user confirmed this answer)\n  found by: find_entities(query=\"hotel\", n=3, deep=true, x=null, names=[\"a\", \"\\u00e9\"]) -> Hotel Granvia (location): Anna RECOMMENDED Hotel Granvia word word word word word word word word word word word word ...\n  found by: summarize_conversation() -> short\n  answered: Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested Anna suggested An...\n- \"Where do I live?\" (similarity 0.80)\n  found by: find_entities(query=\"hotel\", n=3, deep=true, x=null, names=[\"a\", \"\\u00e9\"]) -> Hotel Granvia (location): Anna RECOMMENDED Hotel Granvia word word word word word word word word word word word word ...\n  answered: Tokyo.\n- \"Imported question\" (2023-07-09, similarity 0.81)\n  found by: find_entities(query=\"hotel\", n=3, deep=true, x=null, names=[\"a\", \"\\u00e9\"]) -> Hotel Granvia (location): Anna RECOMMENDED Hotel Granvia word word word word word word word word word word word word ...\n  answered: Yes.\n</similar_past_tasks>",
  "shorten": [
   [
    "a  b\n c",
@@ -705,6 +705,453 @@
    ],
    false,
    null,
+   null
+  ],
+  [
+   "Zürich",
+   "Zürich Airport",
+   [
+    "zürich"
+   ],
+   true,
+   "merge",
+   "flag"
+  ],
+  [
+   "Zürich",
+   "Züri",
+   [
+    "zürich"
+   ],
+   false,
+   null,
+   null
+  ],
+  [
+   "José Müller",
+   "Müller",
+   [
+    "josé",
+    "müller"
+   ],
+   true,
+   "merge",
+   "flag"
+  ],
+  [
+   "प्रमोद",
+   "प्रमोद Thebe",
+   [
+    "प्रमोद"
+   ],
+   true,
+   "merge",
+   "flag"
+  ],
+  [
+   "東京タワー",
+   "東京",
+   [
+    "東京タワー"
+   ],
+   false,
+   null,
+   null
+  ],
+  [
+   "Straße",
+   "Hauptstraße",
+   [
+    "straße"
+   ],
+   false,
+   null,
+   null
+  ]
+ ],
+ "words": [
+  [
+   "The Hotel-Granvia!",
+   [
+    "the",
+    "hotel",
+    "granvia"
+   ]
+  ],
+  [
+   "Café Ørsted, Zürich",
+   [
+    "café",
+    "ørsted",
+    "zürich"
+   ]
+  ],
+  [
+   "प्रमोद ने कहा",
+   [
+    "प्रमोद",
+    "ने",
+    "कहा"
+   ]
+  ],
+  [
+   "東京タワー と 大阪",
+   [
+    "東京タワー",
+    "と",
+    "大阪"
+   ]
+  ],
+  [
+   "C++ and C#, 3.5 stars",
+   [
+    "c",
+    "and",
+    "c",
+    "3",
+    "5",
+    "stars"
+   ]
+  ],
+  [
+   "Straße ÄÖÜ İstanbul",
+   [
+    "straße",
+    "äöü",
+    "i̇stanbul"
+   ]
+  ],
+  [
+   "é combining",
+   [
+    "é",
+    "combining"
+   ]
+  ],
+  [
+   "under_score don't",
+   [
+    "under",
+    "score",
+    "don",
+    "t"
+   ]
+  ],
+  [
+   "",
+   []
+  ]
+ ],
+ "search_words": [
+  [
+   "The Hotel-Granvia!",
+   [
+    "hotel",
+    "granvia"
+   ]
+  ],
+  [
+   "Café Ørsted, Zürich",
+   [
+    "café",
+    "ørsted",
+    "zürich"
+   ]
+  ],
+  [
+   "प्रमोद ने कहा",
+   [
+    "प्रमोद",
+    "ने",
+    "कहा"
+   ]
+  ],
+  [
+   "東京タワー と 大阪",
+   [
+    "東京タワー",
+    "と",
+    "大阪"
+   ]
+  ],
+  [
+   "C++ and C#, 3.5 stars",
+   [
+    "c",
+    "3",
+    "5",
+    "stars"
+   ]
+  ],
+  [
+   "Straße ÄÖÜ İstanbul",
+   [
+    "straße",
+    "äöü",
+    "i̇stanbul"
+   ]
+  ],
+  [
+   "é combining",
+   [
+    "é",
+    "combining"
+   ]
+  ],
+  [
+   "under_score don't",
+   [
+    "under",
+    "score",
+    "don",
+    "t"
+   ]
+  ],
+  [
+   "",
+   []
+  ],
+  [
+   "word0 the a word1 the a word2 the a word3 the a word4 the a word5 the a word6 the a word7 the a word8 the a word9 the a word10 the a word11 the a word12 the a word13 the a word14 the a word15 the a word16 the a word17 the a word18 the a word19 the a word20 the a word21 the a word22 the a word23 the a word24 the a word25 the a word26 the a word27 the a word28 the a word29 the a word30 the a word31 the a word32 the a word33 the a word34 the a word35 the a word36 the a word37 the a word38 the a word39 the a",
+   [
+    "word0",
+    "word1",
+    "word2",
+    "word3",
+    "word4",
+    "word5",
+    "word6",
+    "word7",
+    "word8",
+    "word9",
+    "word10",
+    "word11",
+    "word12",
+    "word13",
+    "word14",
+    "word15",
+    "word16",
+    "word17",
+    "word18",
+    "word19",
+    "word20",
+    "word21",
+    "word22",
+    "word23",
+    "word24",
+    "word25",
+    "word26",
+    "word27",
+    "word28",
+    "word29"
+   ]
+  ]
+ ],
+ "has_word": [
+  [
+   "you could try c++ or rust",
+   "c++",
+   true
+  ],
+  [
+   "ask annabelle",
+   "anna",
+   false
+  ],
+  [
+   "ask anna.",
+   "anna",
+   true
+  ],
+  [
+   "c# rocks",
+   "c#",
+   true
+  ],
+  [
+   "anna",
+   "anna",
+   true
+  ],
+  [
+   "x",
+   "",
+   false
+  ],
+  [
+   "zürich airport",
+   "zürich",
+   true
+  ],
+  [
+   "prezürich",
+   "zürich",
+   false
+  ],
+  [
+   "a anna",
+   "anna",
+   true
+  ]
+ ],
+ "judge_role": [
+  [
+   {
+    "role": "sister",
+    "relation": "SIBLING_OF",
+    "named": [
+     {
+      "id": "anna",
+      "name": "Anna",
+      "flagged": false,
+      "aliased": true
+     }
+    ]
+   },
+   [
+    [
+     "merged",
+     "Anna",
+     "sister",
+     [
+      "SIBLING_OF user"
+     ]
+    ]
+   ]
+  ],
+  [
+   {
+    "role": "brother",
+    "relation": "SIBLING_OF",
+    "named": [
+     {
+      "id": "anna",
+      "name": "Anna",
+      "flagged": false,
+      "aliased": false
+     }
+    ]
+   },
+   [
+    [
+     "flagged",
+     "Anna",
+     "brother",
+     [
+      "SIBLING_OF user"
+     ]
+    ]
+   ]
+  ],
+  [
+   {
+    "role": "mom",
+    "relation": "PARENT_OF",
+    "named": [
+     {
+      "id": "linda",
+      "name": "Linda",
+      "flagged": false,
+      "aliased": false
+     },
+     {
+      "id": "rosa",
+      "name": "Rosa",
+      "flagged": true,
+      "aliased": false
+     }
+    ]
+   },
+   [
+    [
+     "flagged",
+     "Linda",
+     "mom",
+     [
+      "PARENT_OF user"
+     ]
+    ]
+   ]
+  ],
+  [
+   {
+    "role": "sister",
+    "relation": "SIBLING_OF",
+    "named": [
+     {
+      "id": "anna",
+      "name": "Anna",
+      "flagged": false,
+      "aliased": true
+     },
+     {
+      "id": "eva",
+      "name": "Eva",
+      "flagged": false,
+      "aliased": true
+     }
+    ]
+   },
+   [
+    [
+     "flagged",
+     "Anna",
+     "sister",
+     [
+      "SIBLING_OF user"
+     ]
+    ],
+    [
+     "flagged",
+     "Eva",
+     "sister",
+     [
+      "SIBLING_OF user"
+     ]
+    ]
+   ]
+  ]
+ ],
+ "judge_alias": [
+  [
+   {
+    "alias": "Bob",
+    "name": "Robert",
+    "by_user": true,
+    "flagged": false
+   },
+   [
+    "merged",
+    "Robert",
+    "Bob",
+    [
+     "ALIAS_OF"
+    ]
+   ]
+  ],
+  [
+   {
+    "alias": "Bob",
+    "name": "Robert",
+    "by_user": false,
+    "flagged": false
+   },
+   [
+    "flagged",
+    "Robert",
+    "Bob",
+    [
+     "ALIAS_OF"
+    ]
+   ]
+  ],
+  [
+   {
+    "alias": "Bob",
+    "name": "Robert",
+    "by_user": false,
+    "flagged": true
+   },
    null
   ]
  ],

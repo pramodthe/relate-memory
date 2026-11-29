@@ -25,10 +25,11 @@ from relate_memory.memory.context import _line, _time_ago
 from relate_memory.memory.conversations import SEARCH_MODES, rank_candidates
 from relate_memory.memory.preferences import _numbers, preferences_block
 from relate_memory.memory.reasoning import _shorten
-from relate_memory.memory.resolution import contains_words, decide, name_words
+from relate_memory.memory.entities import search_words
+from relate_memory.memory.resolution import contains_words, decide, judge_alias, judge_role, name_words
 from relate_memory.ontology import load_ontology
 from relate_memory.providers import ApproxTokenCounter
-from relate_memory.text import split_into_chunks
+from relate_memory.text import has_word, split_into_chunks, words
 
 OUT = Path(__file__).resolve().parents[1] / "core/src/test/resources/golden.json"
 UTC = timezone.utc
@@ -172,7 +173,9 @@ def main() -> None:
     golden["format_call"] = [format_call(c) for c in calls]
     past = [PastTask(Trace("t1", "s1", "  Which hotel did my sister suggest? ", "Anna suggested " * 30, True, 1,
                            completed_at=datetime(2024, 3, 2, tzinfo=UTC), score=0.87654, feedback="up"), calls),
-            PastTask(Trace("t2", "s2", "Where do I live?", "Tokyo.", True, 1, score=0.8), calls[:1])]
+            PastTask(Trace("t2", "s2", "Where do I live?", "Tokyo.", True, 1, score=0.8), calls[:1]),
+            PastTask(Trace("t3", "s3", "Imported question", "Yes.", True, 1, score=0.81,
+                           completed_at=datetime(2026, 1, 5, tzinfo=UTC), asked_at=datetime(2023, 7, 9, tzinfo=UTC)), calls[:1])]
     golden["past_tasks_block"] = past_tasks_block(past)
     golden["shorten"] = [[t, n, _shorten(t, n)] for t, n in [("a  b\n c", 10), ("x" * 50, 10), ("", 5), ("abcdefghij", 10)]]
 
@@ -195,6 +198,28 @@ def main() -> None:
     golden["names"] = [[a, b, name_words(a), contains_words(a, b), decide(a, b, 2), decide(a, b, 1)] for a, b in [
         ("The Hotel-Granvia!", "Hotel Granvia"), ("Granvia", "Hotel Granvia"), ("Java", "JavaScript"),
         ("Kyoto Station", "Station Kyoto"), ("the", "The"), ("A", "an apple"),
+        ("Zürich", "Zürich Airport"), ("Zürich", "Züri"), ("José Müller", "Müller"), ("प्रमोद", "प्रमोद Thebe"),
+        ("東京タワー", "東京"), ("Straße", "Hauptstraße"),
+    ]]
+    texts = ["The Hotel-Granvia!", "Café Ørsted, Zürich", "प्रमोद ने कहा", "東京タワー と 大阪", "C++ and C#, 3.5 stars",
+             "Straße ÄÖÜ İstanbul", "e\u0301 combining", "under_score don't", ""]
+    golden["words"] = [[t, words(t)] for t in texts]
+    golden["search_words"] = [[t, search_words(t)] for t in texts + [" ".join(f"word{i} the a" for i in range(40))]]
+    golden["has_word"] = [[t, p, has_word(t, p)] for t, p in [
+        ("you could try c++ or rust", "c++"), ("ask annabelle", "anna"), ("ask anna.", "anna"), ("c# rocks", "c#"),
+        ("anna", "anna"), ("x", ""), ("zürich airport", "zürich"), ("prezürich", "zürich"), ("a anna", "anna"),
+    ]]
+    named = lambda name, flagged=False, aliased=False: {"id": name.lower(), "name": name, "flagged": flagged, "aliased": aliased}
+    golden["judge_role"] = [[row, [[m.action, m.kept, m.other, m.shared] for m in judge_role(row)]] for row in [
+        {"role": "sister", "relation": "SIBLING_OF", "named": [named("Anna", aliased=True)]},
+        {"role": "brother", "relation": "SIBLING_OF", "named": [named("Anna")]},
+        {"role": "mom", "relation": "PARENT_OF", "named": [named("Linda"), named("Rosa", flagged=True)]},
+        {"role": "sister", "relation": "SIBLING_OF", "named": [named("Anna", aliased=True), named("Eva", aliased=True)]},
+    ]]
+    golden["judge_alias"] = [[row, (lambda m: m and [m.action, m.kept, m.other, m.shared])(judge_alias(row))] for row in [
+        {"alias": "Bob", "name": "Robert", "by_user": True, "flagged": False},
+        {"alias": "Bob", "name": "Robert", "by_user": False, "flagged": False},
+        {"alias": "Bob", "name": "Robert", "by_user": False, "flagged": True},
     ]]
     golden["relation_types"] = [[n, normalize_relation_type(n)] for n in
                                 ["recommended", "Located in", "near-by", "  __x__ ", "Ünïcode rel", ""]]

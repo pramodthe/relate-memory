@@ -2,6 +2,7 @@ package io.github.pramodthe.relatememory.memory
 
 import io.github.pramodthe.relatememory.generated.ResolutionCypher as Cypher
 import io.github.pramodthe.relatememory.graph.Database
+import io.github.pramodthe.relatememory.text.words
 
 /**
  * Two entities that seem to be the same thing.
@@ -17,11 +18,9 @@ data class EntityMatch(val action: String, val kept: String, val other: String, 
 private val DETERMINERS = setOf("the", "a", "an")
 private const val MERGE_MIN_SHARED = 2
 private const val FLAG_MIN_SHARED = 1
-private val NAME_WORD = Regex("[a-z0-9]+")
-
-/** Split a name into comparable words: "The Hotel-Granvia!" -> ["hotel", "granvia"]. */
+/** Split a name into comparable words (any language): "The Hotel-Granvia!" -> ["hotel", "granvia"]. */
 fun nameWords(name: String): List<String> {
-    val words = NAME_WORD.findAll(name.lowercase()).map { it.value }.toMutableList()
+    val words = words(name).toMutableList()
     while (words.size > 1 && words[0] in DETERMINERS) words.removeAt(0)
     return words
 }
@@ -74,17 +73,42 @@ internal fun judge(candidate: Map<String, Any?>): EntityMatch? {
 /**
  * Decide what to do with a role-word person ("sister") and its named matches.
  *
- * @return One "merged" match when exactly one person is named, or one
- *     "flagged" match per person when several are (skipping pairs already
- *     flagged). Empty if there is nothing to do.
+ * A role word is merged only into a named person who already has that word as
+ * an alias ("my sister Anna" made "sister" Anna's alias). The same relation
+ * alone is not enough: "my brother" and Anna are both SIBLING_OF the user, and
+ * "mom" and "dad" both PARENT_OF; those pairs are only flagged.
+ *
+ * @param row From FIND_ROLE_WORD_MATCHES: role, relation, and named (each with
+ *     id, name, flagged = already SAME_AS, aliased = has the role word as an alias).
+ * @return One "merged" match when exactly one named person has the role word
+ *     as an alias; otherwise one "flagged" match per named person, skipping
+ *     pairs already flagged. Empty if there is nothing to do.
  */
 @Suppress("UNCHECKED_CAST")
 internal fun judgeRole(row: Map<String, Any?>): List<EntityMatch> {
     val evidence = listOf("${row["relation"]} user")
     val named = (row["named"] as List<Map<String, Any?>>?).orEmpty()
     val role = row["role"] as String
-    if (named.size == 1) return listOf(EntityMatch("merged", named[0]["name"] as String, role, evidence))
+    val aliased = named.filter { it["aliased"] == true }
+    if (aliased.size == 1) return listOf(EntityMatch("merged", aliased[0]["name"] as String, role, evidence))
     return named.filter { it["flagged"] != true }.map { EntityMatch("flagged", it["name"] as String, role, evidence) }
+}
+
+/**
+ * Decide what to do with an "another name for" fact ("Bob ALIAS_OF Robert").
+ *
+ * @param row From FIND_ALIAS_FACTS: alias (e.g. "Bob"), name (e.g. "Robert"),
+ *     by_user (the user said it) and flagged (already linked SAME_AS).
+ * @return "merged" (Bob into Robert) when the user said it; "flagged" when
+ *     only the assistant did; null when it is already flagged.
+ */
+internal fun judgeAlias(row: Map<String, Any?>): EntityMatch? {
+    val match = { action: String -> EntityMatch(action, row["name"] as String, row["alias"] as String, listOf("ALIAS_OF")) }
+    return when {
+        row["by_user"] == true -> match("merged")
+        row["flagged"] == true -> null
+        else -> match("flagged")
+    }
 }
 
 /** Finds duplicate entities in the graph, merges the clear ones, flags the maybes. */
@@ -92,7 +116,8 @@ class EntityResolver(private val db: Database) {
     /**
      * Find one user's duplicate entities: merge the clear ones, flag the maybes.
      *
-     * Role words first ("sister" next to the one named sister, Anna), then
+     * Role words first ("sister" into Anna, who has the alias "sister"), then
+     * "another name for" facts the user stated ("Bob ALIAS_OF Robert"), then
      * candidate pairs the graph proposes (same type, a shared neighbour
      * through current facts, not directly related), judged by [decide].
      * Merges run one at a time, looking again after each. Run it after facts
@@ -108,10 +133,11 @@ class EntityResolver(private val db: Database) {
         val roleRows = db.run(Cypher.FIND_ROLE_WORD_MATCHES, "user_id" to userId, "symmetric" to symmetric.toList())
         if (dryRun) {
             return roleRows.flatMap(::judgeRole) +
+                db.run(Cypher.FIND_ALIAS_FACTS, "user_id" to userId).mapNotNull(::judgeAlias) +
                 db.run(Cypher.FIND_DUPLICATE_CANDIDATES, "user_id" to userId).mapNotNull(::judge)
         }
 
-        // 0. Role words: merge each into its one named match, flag it when there are several.
+        // 0. Role words: merge each into the one named person with that alias, else flag.
         val matches = mutableListOf<EntityMatch>()
         val mergedRoles = mutableSetOf<String>()
         for (row in roleRows) {
@@ -120,7 +146,8 @@ class EntityResolver(private val db: Database) {
             val named = row["named"] as List<Map<String, Any?>>
             for (match in judgeRole(row)) {
                 if (match.action == "merged") {
-                    db.run(Cypher.MERGE_ENTITIES, "keep_id" to named[0]["id"], "old_id" to roleId)
+                    val keep = named.first { it["name"] == match.kept }
+                    db.run(Cypher.MERGE_ENTITIES, "keep_id" to keep["id"], "old_id" to roleId)
                     mergedRoles += roleId
                 } else {
                     val other = named.first { it["name"] == match.kept }
@@ -128,6 +155,20 @@ class EntityResolver(private val db: Database) {
                 }
                 matches += match
             }
+        }
+
+        // 0b. "Another name for" facts, one at a time (a merge can end another's pair).
+        var aliasRows: List<Map<String, Any?>>
+        while (true) {
+            aliasRows = db.run(Cypher.FIND_ALIAS_FACTS, "user_id" to userId)
+            val row = aliasRows.firstOrNull { it["by_user"] == true } ?: break
+            db.run(Cypher.MERGE_ENTITIES, "keep_id" to row["name_id"], "old_id" to row["alias_id"])
+            matches += judgeAlias(row)!!
+        }
+        for (row in aliasRows) { // what is left was only said by the assistant
+            val match = judgeAlias(row) ?: continue
+            db.run(Cypher.FLAG_SAME_AS, "a_id" to row["alias_id"], "b_id" to row["name_id"], "shared" to match.shared)
+            matches += match
         }
 
         // 1. Merges, one at a time: each merge changes the graph, so look again after it.

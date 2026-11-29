@@ -12,7 +12,7 @@ import io.github.pramodthe.relatememory.memory.Relation
 import io.github.pramodthe.relatememory.ontology.Ontology
 import io.github.pramodthe.relatememory.ontology.loadDefaultOntology
 import io.github.pramodthe.relatememory.providers.ChatModel
-import io.github.pramodthe.relatememory.providers.LLMException
+import kotlinx.coroutines.CancellationException
 
 /**
  * What one turn added to long-term memory.
@@ -78,16 +78,9 @@ class MemoryWriter(
         val unsupported = mutableListOf<String>()
         val ended = mutableListOf<EndedFact>()
         for (message in messages) {
-            val found = try {
-                extract(sessionId, message)
-            } catch (error: LLMException) {
-                // The reply was already given and saved; a failed extraction only
-                // means this message adds nothing to long-term memory.
-                errors += "${message.role} message: ${error.message}"
-                continue
-            }
+            val found = extract(sessionId, message, errors) ?: continue // the LLM call failed (noted in errors)
             linked += entities.addMentions(message.id, found.entities)
-            val stored = entities.addRelations(message.id, found.relations)
+            val stored = entities.addRelations(message.id, found.relations, ontology.symmetricTypes())
             relations += stored
             dropped += found.dropped
             unsupported += found.unsupported
@@ -114,14 +107,27 @@ class MemoryWriter(
         return MemoryUpdate(linked, relations, changes, matches, errors, dropped, unsupported, ended)
     }
 
-    private suspend fun extract(sessionId: String, message: Message): Extraction {
+    // Extract one message; null (and the reason added to errors) if the LLM call
+    // fails. The reply was already given and saved, so a failed extraction only
+    // means this message adds nothing to long-term memory. The memory reads come
+    // first and are not caught: a database error is a bug to see, not a failed
+    // extraction.
+    private suspend fun extract(sessionId: String, message: Message, errors: MutableList<String>): Extraction? {
         val (earlier, known) = context(sessionId, message)
         val found = memory.longTerm.entities.search(userId, message.content, limit = candidates)
-        return extractor.extract(
-            message.content, role = message.role, earlier = earlier, known = known,
-            preferences = currentPreferences(message), candidates = found,
-            facts = currentFacts(message, found, known), writtenAt = message.createdAt,
-        )
+        val preferences = currentPreferences(message)
+        val facts = currentFacts(message, found, known)
+        return try {
+            extractor.extract(
+                message.content, role = message.role, earlier = earlier, known = known,
+                preferences = preferences, candidates = found, facts = facts, writtenAt = message.createdAt,
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) { // any LLM client's error (LLMException or an on-device model's own)
+            errors += "${message.role} message: ${error.message ?: error}"
+            null
+        }
     }
 
     // The current facts about the entities this message may be about, so the
@@ -138,7 +144,9 @@ class MemoryWriter(
     // ENTITIES of a longer window, to reuse exact names.
     private fun context(sessionId: String, message: Message): Pair<List<Message>, List<Entity>> {
         val window = maxOf(contextMessages, entityWindow)
-        val before = memory.shortTerm.getLast(userId, sessionId, window + 1).filter { it.position < message.position }
+        // The messages just before this one, not the session's last ones: when
+        // many messages are saved at once, later ones are already there.
+        val before = memory.shortTerm.getBefore(userId, sessionId, message.position, window)
         val earlier = if (contextMessages > 0) {
             before.takeLast(contextMessages).map { it.copy(content = memory.tokens.keepLast(it.content, contextTokens)) }
         } else {

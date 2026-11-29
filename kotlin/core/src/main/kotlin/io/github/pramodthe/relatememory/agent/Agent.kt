@@ -2,6 +2,8 @@ package io.github.pramodthe.relatememory.agent
 
 import io.github.pramodthe.relatememory.generated.AgentPrompts
 import io.github.pramodthe.relatememory.ingestion.ConversationSummarizer
+import io.github.pramodthe.relatememory.ontology.Ontology
+import io.github.pramodthe.relatememory.text.hasWord
 import io.github.pramodthe.relatememory.ingestion.MemoryUpdate
 import io.github.pramodthe.relatememory.ingestion.MemoryWriter
 import io.github.pramodthe.relatememory.ingestion.pyFormat
@@ -52,7 +54,7 @@ data class Turn(
 fun markUseful(calls: List<ToolCall>, question: String, answer: String) {
     val q = question.lowercase()
     val a = answer.lowercase()
-    fun said(name: String, text: String) = Regex("""\b${Regex.escape(name)}\b""").containsMatchIn(text)
+    fun said(name: String, text: String) = hasWord(text, name) // whole words; also "C++" and "C#"
     for (call in calls) {
         val names = call.touched.map { it.lowercase() }.toSet() - "user"
         call.useful = call.found && names.any { said(it, a) && !said(it, q) }
@@ -133,8 +135,10 @@ class Agent(
     private val recordReasoning: Boolean = true,
     private val usePastTasks: Boolean = true,
     summarizer: ConversationSummarizer? = null,
+    ontology: Ontology? = null,
 ) {
-    val writer: MemoryWriter? = if (writeMemory) MemoryWriter(memory, llm, userId) else null
+    // [ontology] (null = the built-in one) decides which facts the writer may store.
+    val writer: MemoryWriter? = if (writeMemory) MemoryWriter(memory, llm, userId, ontology = ontology) else null
     private val summarizer = summarizer ?: ConversationSummarizer(memory, llm)
 
     /**

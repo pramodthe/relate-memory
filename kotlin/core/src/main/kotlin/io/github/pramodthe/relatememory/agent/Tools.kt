@@ -2,6 +2,7 @@ package io.github.pramodthe.relatememory.agent
 
 import io.github.pramodthe.relatememory.generated.SummaryPrompts
 import io.github.pramodthe.relatememory.ingestion.ConversationSummarizer
+import kotlin.coroutines.cancellation.CancellationException
 import io.github.pramodthe.relatememory.memory.MemoryClient
 import io.github.pramodthe.relatememory.memory.Message
 import io.github.pramodthe.relatememory.memory.Relation
@@ -93,6 +94,10 @@ class MemoryTools(
             }
         } catch (error: BadArguments) {
             "Error: bad arguments for $name: ${error.message}"
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) { // a wrong value or a database error: the LLM can try again
+            "Error: $name failed: ${error.message}"
         }
     }
 
@@ -125,7 +130,7 @@ class MemoryTools(
      */
     suspend fun searchMemory(query: String, allSessions: Boolean = false): String {
         val session = if (allSessions) null else sessionId
-        val results = memory.shortTerm.search(userId, query, sessionId = session, limit = 5, minScore = 0.5)
+        val results = memory.shortTerm.search(userId, query, sessionId = session, limit = 5)
         val found = linkedMapOf<String, Pair<String, Message>>()
         for (r in results) {
             for (m in listOfNotNull(r.before, r.message, r.after)) {
@@ -172,9 +177,11 @@ class MemoryTools(
         val entities = memory.longTerm.entities
         val mentions = entities.mentionsOf(userId, name).filter { it.second.id !in skipIds }
         if (mentions.isEmpty()) return "No messages mention '$name'. Try find_entities for the exact name."
-        lastTouched = listOf(name)
-        lastFound = true
         val ids = mentions.map { it.second.id }
+        // The entity asked about, and every entity the returned messages name:
+        // the answer may use one of those ("Hotel Granvia" in a message about Anna).
+        lastTouched = (listOf(name) + entities.entitiesIn(ids).map { it.name }).distinct()
+        lastFound = true
         lastFacts = entities.factsStatedIn(ids).mapNotNull { it.id }
         val ended = entities.endedFactsStatedIn(ids)
         return mentions.joinToString("\n") { (s, m) ->

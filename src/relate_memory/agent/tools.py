@@ -82,9 +82,17 @@ class MemoryTools:
         if handler is None:
             return f"Error: there is no tool called {name!r}."
         try:
-            return handler(**json.loads(arguments or "{}"))
-        except (json.JSONDecodeError, TypeError) as error:  # bad JSON or wrong arguments
+            parsed = json.loads(arguments or "{}")
+        except json.JSONDecodeError as error:
             return f"Error: bad arguments for {name}: {error}"
+        if not isinstance(parsed, dict):
+            return f"Error: bad arguments for {name}: expected a JSON object"
+        try:
+            return handler(**parsed)
+        except TypeError as error:  # missing or unknown arguments
+            return f"Error: bad arguments for {name}: {error}"
+        except Exception as error:  # noqa: BLE001 - a wrong value or a database error: the LLM can try again
+            return f"Error: {name} failed: {error}"
 
     def call(self, name: str, arguments: str, step: int = 1) -> ToolCall:
         """Run a tool call and return it with everything reasoning memory records.
@@ -128,7 +136,7 @@ class MemoryTools:
             Or "No matching messages."
         """
         session = None if all_sessions else self._session_id
-        results = self._memory.short_term.search(self._user_id, query, session_id=session, limit=5, min_score=0.5)
+        results = self._memory.short_term.search(self._user_id, query, session_id=session, limit=5)
         # Hits and their neighbours overlap, so keep each message once,
         # then order by session and position so each conversation reads in order.
         found: dict[str, tuple[str, Message]] = {}
@@ -193,9 +201,12 @@ class MemoryTools:
         mentions = [(s, m) for s, m in self._memory.long_term.entities.mentions_of(self._user_id, name) if m.id not in self._skip_ids]
         if not mentions:
             return f"No messages mention {name!r}. Try find_entities for the exact name."
-        self.last_touched, self.last_found = [name], True
         entities = self._memory.long_term.entities
         ids = [m.id for _, m in mentions]
+        # The entity asked about, and every entity the returned messages name:
+        # the answer may use one of those ("Hotel Granvia" in a message about Anna).
+        self.last_touched = list(dict.fromkeys([name] + [e.name for e in entities.entities_in(ids)]))
+        self.last_found = True
         self.last_facts = [f.id for f in entities.facts_stated_in(ids)]
         ended = entities.ended_facts_stated_in(ids)
         return "\n".join(

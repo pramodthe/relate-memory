@@ -20,7 +20,7 @@ from typing import Any
 
 from relate_memory.agent import TOOL_SPECS, Agent, MemoryTools, ToolCall, record_turn
 from relate_memory.config import MemoryConfig
-from relate_memory.ingestion import MemoryUpdate, MemoryWriter
+from relate_memory.ingestion import ConversationSummarizer, MemoryUpdate, MemoryWriter
 from relate_memory.memory import (
     EntitySearchResult, Message, MemoryClient, Preference, Relation, SearchResult, new_session_id, out_of_date_note,
 )
@@ -218,12 +218,13 @@ class Memory:
     ) -> str:
         """Return a memory block to put in the LLM's prompt for this question.
 
-        Sections, each left out when empty: the user's current preferences;
-        similar past tasks (with the tool calls that answered them); with
-        `long_term`, the current facts about the entities the question names
-        and relevant messages from the user's OTHER conversations (dated, and
-        marked when what they said has since changed); then this
-        conversation's relevant older and recent messages. No LLM call.
+        Sections, in this order, each left out when empty: with `long_term`,
+        the current facts about the entities the question names and relevant
+        messages from the user's OTHER conversations (dated, and marked when
+        what they said has since changed); then the user's current
+        preferences; similar past tasks (with the tool calls that answered
+        them); and this conversation's relevant older and recent messages.
+        No LLM call.
 
         Args:
             query: The user's new message, e.g. "Any food I should avoid?".
@@ -245,13 +246,12 @@ class Memory:
             facts = [f for e in self.client.long_term.entities.search(user_id, query, limit=limit) for f in e.facts]
             if facts:
                 parts.append("<known_facts>\n" + "\n".join(f"- {f}" for f in dict.fromkeys(facts)) + "\n</known_facts>")
-            hits = [h for h in self.client.short_term.search(user_id, query, limit=limit) if h.session_id != session_id]
+            hits = self.client.short_term.search(user_id, query, limit=limit, exclude_session_id=session_id or None)
             if hits:
                 ended = self.client.long_term.entities.ended_facts_stated_in([h.message.id for h in hits])
                 lines = [
-                    f"- [{h.message.created_at:%Y-%m-%d}] {h.message.role}: {h.message.content}"
-                    f"{out_of_date_note(ended.get(h.message.id, []))}"
-                    if h.message.created_at else f"- {h.message.role}: {h.message.content}"
+                    "- " + (f"[{h.message.created_at:%Y-%m-%d}] " if h.message.created_at else "")
+                    + f"{h.message.role}: {h.message.content}{out_of_date_note(ended.get(h.message.id, []))}"
                     for h in hits
                 ]
                 parts.append("<from_other_conversations>\n" + "\n".join(lines) + "\n</from_other_conversations>")
@@ -349,9 +349,16 @@ class Memory:
 
         Returns:
             (specs, run): OpenAI-format tool definitions, and run(name, arguments) -> ToolCall.
+            The summary tool (summarize_conversation) needs this memory's LLM;
+            without one it is left out of the specs.
         """
-        tools = MemoryTools(self.client, session_id, user_id, skip_ids=skip_message_ids or set())
-        return TOOL_SPECS, tools.call
+        try:
+            summarizer = ConversationSummarizer(self.client, self.llm)
+        except RuntimeError:  # no LLM given and none set up in the environment
+            summarizer = None
+        tools = MemoryTools(self.client, session_id, user_id, skip_ids=skip_message_ids or set(), summarizer=summarizer)
+        specs = TOOL_SPECS if summarizer else [s for s in TOOL_SPECS if s["function"]["name"] != "summarize_conversation"]
+        return specs, tools.call
 
     def record_turn(
         self, user_id: str, session_id: str, question: Message, reply: str,
@@ -388,12 +395,21 @@ class Memory:
         Returns:
             An Agent: agent.handle_turn(session_id, text) answers and remembers.
         """
-        return Agent(self.client, llm or self.llm, user_id=user_id)
+        return Agent(self.client, llm or self.llm, user_id=user_id, ontology=self._ontology)
 
     # --- delete ---------------------------------------------------------------
 
     def delete_session(self, user_id: str, session_id: str) -> None:
-        """Delete one conversation's messages and its reasoning traces (facts stay)."""
+        """Delete one conversation: its messages, summary and reasoning traces.
+
+        Facts and preferences learned from it stay (preferences lose the quote
+        of the user's words). Limit: tool results recorded with answers in
+        OTHER conversations may still quote it; forget() removes everything.
+
+        Args:
+            user_id: Whose conversation, e.g. "alice".
+            session_id: Which one, e.g. "chat-1".
+        """
         self.client.short_term.delete_conversation(user_id, session_id)
         self.client.reasoning.delete_session_traces(user_id, session_id)
 

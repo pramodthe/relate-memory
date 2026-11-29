@@ -30,7 +30,7 @@ from relate_memory.memory.analytics import Community, GraphAnalysis, RankedEntit
 from relate_memory.memory_api import AddResult, Memory, SearchResults
 from relate_memory.ontology import Ontology, load_ontology
 from relate_memory.providers import (
-    ApproxTokenCounter, ChatModel, Embedder, HFTokenCounter, LLMError, LocalEmbedder,
+    ApproxTokenCounter, CachingEmbedder, ChatModel, Embedder, HFTokenCounter, LLMError, LocalEmbedder,
     OpenAICompatibleLLM, OpenAIEmbedder, TokenCounter,
 )
 
@@ -39,7 +39,7 @@ __version__ = "0.1.0"
 __all__ = [
     "Memory", "AddResult", "SearchResults", "MemoryConfig", "LLMSettings",
     "OpenAICompatibleLLM", "ChatModel", "LLMError",
-    "Embedder", "OpenAIEmbedder", "LocalEmbedder", "TokenCounter", "ApproxTokenCounter", "HFTokenCounter",
+    "Embedder", "OpenAIEmbedder", "LocalEmbedder", "CachingEmbedder", "TokenCounter", "ApproxTokenCounter", "HFTokenCounter",
     "MemoryClient", "MemoryWriter", "MemoryUpdate", "Agent", "Turn", "MemoryTools", "ToolCall", "TOOL_SPECS",
     "record_turn", "Message", "SearchResult", "EntitySearchResult", "Relation", "Preference",
     "Ontology", "load_ontology", "new_session_id", "GraphAnalysis", "RankedEntity", "Community", "SimilarPair",

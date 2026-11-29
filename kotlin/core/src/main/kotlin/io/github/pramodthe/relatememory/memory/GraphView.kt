@@ -6,7 +6,7 @@ import io.github.pramodthe.relatememory.generated.GraphViewCypher as Cypher
 import io.github.pramodthe.relatememory.graph.Database
 
 // What each kind of node is captioned with (the property shown on the node).
-private val CAPTIONS = mapOf("Entity" to "name", "Fact" to "type", "Preference" to "preference", "User" to "id")
+private val CAPTIONS = mapOf("Entity" to "name", "Fact" to "type", "Preference" to "preference", "User" to "id", "ReasoningTrace" to "task")
 // Long lists of numbers, useless on screen.
 private val HIDDEN_PROPERTIES = setOf("embedding", "task_embedding", "alias_keys")
 
@@ -47,9 +47,13 @@ data class KnowledgeGraph(val nodes: List<GraphNode>, val edges: List<GraphEdge>
  * The same parts as the Python package's graph view: entities and their
  * facts (facts are nodes of their own, captioned with their type, e.g.
  * RECOMMENDED), optionally the user's preferences and the messages that
- * stated each fact. Only this user's nodes are returned.
+ * stated each fact, and the latest answers (reasoning traces) with the
+ * entities their tool calls looked up. Only this user's nodes are returned.
  *
  * @param includeEnded Also facts and preferences that are no longer true, with what replaced them.
+ * @param includeTraces Also the latest answers (at most 30): each question
+ *     (ReasoningTrace, with its `feedback`), its tool rounds (ReasoningStep)
+ *     and the entities they TOUCHED.
  * @param limit The most rows read per part (facts, preferences, messages), e.g. 300;
  *     a large memory is cut, not returned whole.
  * @return The graph; empty if this user's memory has nothing yet.
@@ -61,12 +65,14 @@ fun knowledgeGraph(
     includePreferences: Boolean = true,
     includeMessages: Boolean = false,
     limit: Int = 300,
+    includeTraces: Boolean = false,
 ): KnowledgeGraph {
     val params = mapOf("user_id" to userId, "include_ended" to includeEnded, "limit" to limit)
     val rows = buildList {
         addAll(db.runRaw(Cypher.FACTS, params))
         if (includePreferences) addAll(db.runRaw(Cypher.PREFERENCES, params))
         if (includeMessages) addAll(db.runRaw(Cypher.MESSAGES, params))
+        if (includeTraces) addAll(db.runRaw(Cypher.TRACES, params))
     }
     val nodes = linkedMapOf<String, GraphNode>()
     val edges = linkedMapOf<String, GraphEdge>()

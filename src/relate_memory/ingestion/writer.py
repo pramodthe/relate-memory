@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from relate_memory.providers.llm import LLM, LLMError
+from relate_memory.providers.llm import LLM
 from relate_memory.memory import (
     EndedFact, Entity, EntityMatch, EntitySearchResult, MemoryClient, Message, Preference, PreferenceChange, Relation,
 )
@@ -99,16 +99,11 @@ class MemoryWriter:
         update = MemoryUpdate()
         entities = self.memory.long_term.entities
         for message in messages:
-            try:
-                found = self._extract(session_id, message)
-            except LLMError as error:
-                # The reply was already given and saved; a failed extraction
-                # only means this message adds nothing to long-term memory.
-                # Note it and go on, instead of failing the whole turn.
-                update.errors.append(f"{message.role} message: {error}")
+            found = self._extract(session_id, message, update.errors)
+            if found is None:  # the LLM call failed (noted in update.errors)
                 continue
             update.entities += entities.add_mentions(message.id, found.entities)
-            stored = entities.add_relations(message.id, found.relations)
+            stored = entities.add_relations(message.id, found.relations, self.extractor.ontology.symmetric_types())
             update.relations += stored
             update.dropped += found.dropped
             update.unsupported += found.unsupported
@@ -139,19 +134,32 @@ class MemoryWriter:
 
     # --- one extraction call ----------------------------------------------------
 
-    def _extract(self, session_id: str, message: Message) -> Extraction:
+    def _extract(self, session_id: str, message: Message, errors: list[str]) -> Extraction | None:
+        """Extract one message; None (and the reason added to `errors`) if the LLM call fails.
+
+        The reply was already given and saved, so a failed extraction only
+        means this message adds nothing to long-term memory; the turn goes on.
+        The memory reads come first and are not caught: a database error is a
+        bug to see, not a failed extraction.
+        """
         earlier, known = self._context(session_id, message)
         candidates = self._candidates(message)
-        return self.extractor.extract(
-            message.content,
-            role=message.role,
-            earlier=earlier,
-            known=known,
-            preferences=self._current_preferences(message),
-            candidates=candidates,
-            facts=self._current_facts(message, candidates, known),
-            written_at=message.created_at,
-        )
+        preferences = self._current_preferences(message)
+        facts = self._current_facts(message, candidates, known)
+        try:
+            return self.extractor.extract(
+                message.content,
+                role=message.role,
+                earlier=earlier,
+                known=known,
+                preferences=preferences,
+                candidates=candidates,
+                facts=facts,
+                written_at=message.created_at,
+            )
+        except Exception as error:  # noqa: BLE001 - any LLM client's error (LLMError or a custom client's own)
+            errors.append(f"{message.role} message: {error}")
+            return None
 
     def _current_facts(
         self, message: Message, candidates: list[EntitySearchResult], known: list[Entity]
@@ -175,10 +183,9 @@ class MemoryWriter:
           can reach much further back.
         """
         window = max(self.context_messages, self.entity_window)
-        before = [
-            m for m in self.memory.short_term.get_last(self.user_id, session_id, window + 1)
-            if m.position < message.position
-        ]
+        # The messages just before this one, not the session's last ones: when
+        # many messages are saved at once, later ones are already there.
+        before = self.memory.short_term.get_before(self.user_id, session_id, message.position, window)
         earlier = [
             replace(m, content=self.memory.tokens.keep_last(m.content, self.context_tokens))
             for m in before[-self.context_messages:]

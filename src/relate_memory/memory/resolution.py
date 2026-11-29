@@ -35,11 +35,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-import re
 from dataclasses import dataclass
 from typing import Any
 
 from relate_memory.graph import Database
+from relate_memory.text.words import words as text_words
 
 from . import resolution_cypher as cypher
 
@@ -73,7 +73,7 @@ def name_words(name: str) -> list[str]:
     Returns:
         Its words, e.g. ["hotel", "granvia"].
     """
-    words = re.findall(r"[a-z0-9]+", name.casefold())
+    words = text_words(name)
     while len(words) > 1 and words[0] in DETERMINERS:
         words.pop(0)
     return words
@@ -179,25 +179,50 @@ def judge(candidate: dict[str, Any]) -> EntityMatch | None:
 def judge_role(row: dict[str, Any]) -> list[EntityMatch]:
     """Decide what to do with a role-word person ("sister") and its named matches.
 
+    A role word is merged only into a named person who already has that word
+    as an alias ("my sister Anna" made "sister" Anna's alias). The same
+    relation alone is not enough: "my brother" and Anna are both SIBLING_OF
+    the user, and "mom" and "dad" both PARENT_OF; those pairs are only flagged.
+
     Args:
         row: From FIND_ROLE_WORD_MATCHES: role (e.g. "sister"), relation
             (e.g. "SIBLING_OF") and named (the named persons with the same
             relation to the user, e.g. [{"id": ..., "name": "Anna",
-            "flagged": False}]; flagged = already linked SAME_AS).
+            "flagged": False, "aliased": True}]; flagged = already linked
+            SAME_AS, aliased = has the role word as an alias).
 
     Returns:
-        One "merged" match when exactly one person is named (the role word
-        becomes their alias), or one "flagged" match per person when several
-        are (two sisters: can't tell which one is meant), skipping pairs
-        already flagged. Empty if there is nothing to do.
+        One "merged" match when exactly one named person has the role word as
+        an alias; otherwise one "flagged" match per named person (two people
+        with that alias, or none), skipping pairs already flagged. Empty if
+        there is nothing to do.
     """
     evidence = [f"{row['relation']} user"]
-    if len(row["named"]) == 1:
-        return [EntityMatch("merged", kept=row["named"][0]["name"], other=row["role"], shared=evidence)]
+    aliased = [n for n in row["named"] if n.get("aliased")]
+    if len(aliased) == 1:
+        return [EntityMatch("merged", kept=aliased[0]["name"], other=row["role"], shared=evidence)]
     return [
         EntityMatch("flagged", kept=n["name"], other=row["role"], shared=evidence)
         for n in row["named"] if not n["flagged"]
     ]
+
+
+def judge_alias(row: dict[str, Any]) -> EntityMatch | None:
+    """Decide what to do with an "another name for" fact ("Bob ALIAS_OF Robert").
+
+    Args:
+        row: From FIND_ALIAS_FACTS: alias (e.g. "Bob"), name (e.g. "Robert"),
+            by_user (the user said it) and flagged (already linked SAME_AS).
+
+    Returns:
+        "merged" (Bob into Robert) when the user said it; "flagged" when only
+        the assistant did; None when it is already flagged.
+    """
+    if row["by_user"]:
+        return EntityMatch("merged", kept=row["name"], other=row["alias"], shared=["ALIAS_OF"])
+    if row["flagged"]:
+        return None
+    return EntityMatch("flagged", kept=row["name"], other=row["alias"], shared=["ALIAS_OF"])
 
 
 class EntityResolver:
@@ -214,6 +239,9 @@ class EntityResolver:
         0. Role words first: a person saved as "sister" is merged into the
            one named person who has the same relation to the user (Anna),
            or flagged with each if there are several.
+        0b. "Another name for": when the user said "Bob is Robert" (a current
+           ALIAS_OF fact), Bob is merged into Robert; flagged if only the
+           assistant said it.
         1. Blocking: the graph proposes candidate pairs, so we never compare
            every pair of entities. A pair is a candidate if both belong to this
            user, have the same type, share at least one fact neighbour
@@ -247,6 +275,7 @@ class EntityResolver:
         if dry_run:
             roles = [m for row in self._db.run(cypher.FIND_ROLE_WORD_MATCHES, user_id=user_id, symmetric=list(symmetric))
                      for m in judge_role(row)]
+            roles += [m for row in self._db.run(cypher.FIND_ALIAS_FACTS, user_id=user_id) if (m := judge_alias(row))]
             return roles + [m for c in self._db.run(cypher.FIND_DUPLICATE_CANDIDATES, user_id=user_id) if (m := judge(c))]
 
         # 0. Role words ("sister" next to Anna): merge each into its one named
@@ -258,11 +287,25 @@ class EntityResolver:
                 continue
             for match in judge_role(row):
                 if match.action == "merged":
-                    self._db.run(cypher.MERGE_ENTITIES, keep_id=row["named"][0]["id"], old_id=row["role_id"])
+                    keep = next(n for n in row["named"] if n["name"] == match.kept)
+                    self._db.run(cypher.MERGE_ENTITIES, keep_id=keep["id"], old_id=row["role_id"])
                     merged_roles.add(row["role_id"])
                 else:
                     other = next(n for n in row["named"] if n["name"] == match.kept)
                     self._db.run(cypher.FLAG_SAME_AS, a_id=row["role_id"], b_id=other["id"], shared=match.shared)
+                matches.append(match)
+
+        # 0b. "Another name for" facts, one at a time (a merge can end another's pair).
+        while True:
+            rows = self._db.run(cypher.FIND_ALIAS_FACTS, user_id=user_id)
+            row = next((r for r in rows if r["by_user"]), None)
+            if row is None:
+                break
+            self._db.run(cypher.MERGE_ENTITIES, keep_id=row["name_id"], old_id=row["alias_id"])
+            matches.append(judge_alias(row))
+        for row in rows:  # what is left was only said by the assistant
+            if (match := judge_alias(row)) is not None:
+                self._db.run(cypher.FLAG_SAME_AS, a_id=row["alias_id"], b_id=row["name_id"], shared=match.shared)
                 matches.append(match)
 
         # 1. Merges, one at a time: each merge changes the graph (the

@@ -125,3 +125,54 @@ def test_delete_user_removes_everything_of_one_user(client: MemoryClient) -> Non
     assert count(client, "MATCH (c:Conversation) WHERE c.session_id IN ['rv-1','rv-empty'] RETURN count(c) AS c") == 0
     assert count(client, "MATCH (u:User {id: $u}) RETURN count(u) AS c", u=U) == 0
     assert count(client, "MATCH (:User {id: $o})-->(:Conversation)-->(m:Message) RETURN count(m) AS c", o=OTHER) == 1
+
+
+def _add_person(client: MemoryClient, key: str, name: str, relation: str, to_user: bool = False) -> None:
+    """A person with one current fact to the user: (person)-[relation]->(user), or the other way."""
+    pattern = "(u)-[:SUBJECT_OF]->(f)-[:OBJECT]->(p)" if to_user else "(p)-[:SUBJECT_OF]->(f)-[:OBJECT]->(u)"
+    client.db.run(f"""
+        MATCH (u:Entity {{user_id: $u, key: 'user'}})
+        CREATE (p:Entity {{id: randomUUID(), user_id: $u, key: $key, name: $name, type: 'PERSON'}})
+        CREATE (f:Fact {{id: randomUUID(), user_id: $u, type: $relation}})
+        CREATE {pattern}""", u=U, key=key, name=name, relation=relation)
+
+
+def actions(matches) -> set[tuple[str, str, str]]:
+    return {(m.action, m.other, m.kept) for m in matches}
+
+
+def test_a_role_word_merges_only_into_the_person_with_that_alias(client: MemoryClient) -> None:
+    # "my sister Anna" made "sister" Anna's alias: a later "sister" is Anna.
+    client.db.run("MATCH (e:Entity {user_id: $u, key: 'anna'}) SET e.aliases = ['sister'], e.alias_keys = ['sister']", u=U)
+    found = actions(client.long_term.resolver.resolve_duplicates(U, symmetric={"SIBLING_OF"}))
+    assert ("merged", "sister", "Anna") in found
+
+
+def test_a_different_relative_with_the_same_relation_is_never_merged(client: MemoryClient) -> None:
+    # "my brother" is SIBLING_OF the user like Anna, but Anna's alias is "sister": only flagged.
+    client.db.run("MATCH (e:Entity {user_id: $u, key: 'anna'}) SET e.aliases = ['sister'], e.alias_keys = ['sister']", u=U)
+    _add_person(client, "brother", "brother", "SIBLING_OF")
+    found = actions(client.long_term.resolver.resolve_duplicates(U, symmetric={"SIBLING_OF"}))
+    assert ("merged", "brother", "Anna") not in found and ("flagged", "brother", "Anna") in found
+    assert client.db.run("MATCH (e:Entity {user_id: $u, key: 'brother'}) WHERE NOT (e)-[:MERGED_INTO]->() RETURN e", u=U)
+
+
+def test_mom_and_dad_are_not_merged_into_the_one_named_parent(client: MemoryClient) -> None:
+    # "mom" (in the graph) and "dad" are both PARENT_OF the user, like Linda, who has no alias.
+    _add_person(client, "dad", "dad", "PARENT_OF")
+    _add_person(client, "linda", "Linda", "PARENT_OF")
+    found = actions(client.long_term.resolver.resolve_duplicates(U))
+    assert not any(a == "merged" for a, _, _ in found)
+    assert {("flagged", "mom", "Linda"), ("flagged", "dad", "Linda")} <= found
+
+
+def test_merging_keeps_the_quote_of_each_message(client: MemoryClient) -> None:
+    # A second message stated only the copy that goes; its quote moves with it.
+    client.db.run("""MATCH (c:Conversation {session_id: 'rv-1'}), (fb:Fact {id: 'rv-fb'})
+                     CREATE (c)-[:HAS_MESSAGE]->(m2:Message {id: 'rv-m2', role: 'user', content: 'Anna loved the granvia',
+                                                             position: 1, created_at: datetime('2024-03-02T10:00:00Z')})
+                     CREATE (m2)-[:STATES {evidence: 'Anna loved the granvia'}]->(fb)""")
+    ids = {r["k"]: r["id"] for r in client.db.run("MATCH (e:Entity {user_id: $u}) RETURN e.key AS k, e.id AS id", u=U)}
+    client.db.run(rc.MERGE_ENTITIES, old_id=ids["the granvia"], keep_id=ids["hotel granvia"])
+    quotes = client.db.run("MATCH (:Message {id: 'rv-m2'})-[s:STATES]->(:Fact {id: 'rv-fa'}) RETURN s.evidence AS e")
+    assert [r["e"] for r in quotes] == ["Anna loved the granvia"]

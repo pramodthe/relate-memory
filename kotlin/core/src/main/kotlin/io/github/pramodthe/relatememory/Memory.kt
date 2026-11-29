@@ -17,6 +17,7 @@ import io.github.pramodthe.relatememory.memory.Relation
 import io.github.pramodthe.relatememory.memory.SearchResult
 import io.github.pramodthe.relatememory.memory.newSessionId
 import io.github.pramodthe.relatememory.memory.outOfDateNote
+import io.github.pramodthe.relatememory.ingestion.ConversationSummarizer
 import io.github.pramodthe.relatememory.ontology.Ontology
 import io.github.pramodthe.relatememory.ontology.loadDefaultOntology
 import io.github.pramodthe.relatememory.providers.ChatModel
@@ -28,6 +29,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -177,16 +180,13 @@ class Memory private constructor(
         if (longTerm) {
             val facts = client.longTerm.entities.search(userId, query, limit = limit).flatMap { it.facts }.distinct()
             if (facts.isNotEmpty()) parts += "<known_facts>\n" + facts.joinToString("\n") { "- $it" } + "\n</known_facts>"
-            val hits = client.shortTerm.search(userId, query, limit = limit).filter { it.sessionId != session }
+            val hits = client.shortTerm.search(userId, query, limit = limit, excludeSessionId = sessionId?.ifEmpty { null })
             if (hits.isNotEmpty()) {
                 val ended = client.longTerm.entities.endedFactsStatedIn(hits.map { it.message.id })
                 val lines = hits.map { h ->
                     val m = h.message
-                    if (m.createdAt != null) {
-                        "- [${m.createdAt.format(DAY)}] ${m.role}: ${m.content}${outOfDateNote(ended[m.id].orEmpty())}"
-                    } else {
-                        "- ${m.role}: ${m.content}"
-                    }
+                    val day = if (m.createdAt != null) "[${m.createdAt.format(DAY)}] " else ""
+                    "- $day${m.role}: ${m.content}${outOfDateNote(ended[m.id].orEmpty())}"
                 }
                 parts += "<from_other_conversations>\n" + lines.joinToString("\n") + "\n</from_other_conversations>"
             }
@@ -224,6 +224,7 @@ class Memory private constructor(
      *
      * @param includeEnded Also facts and preferences that are no longer true.
      * @param limit The most rows read per part, e.g. 300; a large memory is cut.
+     * @param includeTraces Also the latest answers (reasoning traces), with the entities their tools looked up.
      * @return The graph; empty if this user's memory has nothing yet.
      */
     suspend fun knowledgeGraph(
@@ -232,8 +233,9 @@ class Memory private constructor(
         includePreferences: Boolean = true,
         includeMessages: Boolean = false,
         limit: Int = 300,
+        includeTraces: Boolean = false,
     ): KnowledgeGraph = withContext(dispatcher) {
-        knowledgeGraph(client.db, userId, includeEnded, includePreferences, includeMessages, limit)
+        knowledgeGraph(client.db, userId, includeEnded, includePreferences, includeMessages, limit, includeTraces)
     }
 
     /** Return one conversation's messages in order (empty if it doesn't exist). */
@@ -247,10 +249,16 @@ class Memory private constructor(
      * for a tool, call [ToolKit.run] and send back the call's `result`. Keep
      * the ToolCalls for [recordTurn].
      *
+     * The summary tool (summarize_conversation) needs this memory's LLM;
+     * without one it is left out of the specs.
+     *
      * @param skipMessageIds Messages search should not return, e.g. the question being answered.
      */
-    fun tools(userId: String, sessionId: String, skipMessageIds: Set<String> = emptySet()): ToolKit =
-        ToolKit(TOOL_SPECS, MemoryTools(client, sessionId, userId, skipIds = skipMessageIds), dispatcher)
+    fun tools(userId: String, sessionId: String, skipMessageIds: Set<String> = emptySet()): ToolKit {
+        val summarizer = llmOrNull?.let { ConversationSummarizer(client, it) }
+        val specs = if (summarizer != null) TOOL_SPECS else TOOL_SPECS.filter { it["function"]?.jsonObject?.get("name")?.jsonPrimitive?.content != "summarize_conversation" }
+        return ToolKit(specs, MemoryTools(client, sessionId, userId, skipIds = skipMessageIds, summarizer = summarizer), dispatcher)
+    }
 
     /**
      * Record how a question was answered (reasoning memory), so similar ones reuse it.
@@ -278,9 +286,15 @@ class Memory private constructor(
         withContext(dispatcher) { client.reasoning.setFeedback(userId, traceId, feedback) }
 
     /** Return the ready-made chat agent for one user; [chat] null uses the memory's LLM. */
-    fun agent(userId: String, chat: ChatModel? = null): Agent = Agent(client, chat ?: llm, userId = userId)
+    fun agent(userId: String, chat: ChatModel? = null): Agent = Agent(client, chat ?: llm, userId = userId, ontology = ontology)
 
-    /** Delete one conversation's messages and its reasoning traces (facts stay). */
+    /**
+     * Delete one conversation: its messages, summary and reasoning traces.
+     *
+     * Facts and preferences learned from it stay (preferences lose the quote of
+     * the user's words). Limit: tool results recorded with answers in OTHER
+     * conversations may still quote it; [forget] removes everything.
+     */
     suspend fun deleteSession(userId: String, sessionId: String) = withContext(dispatcher) {
         client.shortTerm.deleteConversation(userId, sessionId)
         client.reasoning.deleteSessionTraces(userId, sessionId)

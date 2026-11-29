@@ -131,8 +131,10 @@ One extraction LLM call per message (at temperature 0):
 
 ## Deleting
 
-`memory.delete_session(user_id, session_id)` deletes one conversation and
-its reasoning traces (facts learned from it stay). `memory.forget(user_id)`
+`memory.delete_session(user_id, session_id)` deletes one conversation, its
+summary and its reasoning traces. Facts and preferences learned from it stay
+(preferences lose the quote of the user's words); tool results recorded with
+answers in other conversations may still quote it. `memory.forget(user_id)`
 deletes everything of one user; no other user is touched. Neither can be undone.
 
 ## Limits to know

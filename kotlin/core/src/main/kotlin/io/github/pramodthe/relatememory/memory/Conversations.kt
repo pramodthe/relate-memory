@@ -21,6 +21,18 @@ import java.util.UUID
  */
 enum class SearchMode { MESSAGE, CHUNKS, MAX, MIX, RRF }
 
+/**
+ * The similarity floor for message search, on Relate's 0-1 scale ((1 + cosine) / 2).
+ *
+ * Measured with the local embedder on 20 LongMemEval questions: every message
+ * holding an answer scored 0.64 or more, while the best match for a question
+ * the user never talked about scored 0.49-0.68 (median 0.56). At 0.6 all
+ * answers are kept and 84% of unrelated questions find nothing, instead of
+ * almost none at 0.5 (cosine 0). Other embedders use the scale differently:
+ * pass minScore to [ShortTermMemory.search] to tune it.
+ */
+const val MIN_SCORE = 0.6
+
 /** The usual RRF constant: dampens the difference between the top ranks. */
 const val RRF_K = 60
 
@@ -162,7 +174,12 @@ class ShortTermMemory(
     /**
      * Delete one of a user's messages and reconnect the chain around it.
      *
-     * Positions are not renumbered, so a gap is left (0, 1, 3, ...).
+     * Positions are not renumbered and never given again, so a gap is left
+     * (0, 1, 3, ...). Copies of its words go too: the conversation's saved
+     * summary (the next one is made again from what is left), the reasoning
+     * trace of the question it asked, and the quote kept with preferences
+     * learned from it. Facts and preferences learned from it stay. Limit: tool
+     * results recorded with answers to other questions may still quote it.
      *
      * @return True if it was deleted; false if this user has no message with that id.
      */
@@ -174,9 +191,10 @@ class ShortTermMemory(
     /**
      * Delete one of a user's conversations and all its messages.
      *
-     * The entities and facts extracted from it stay (they are long-term
-     * memory); [EntityMemory.deleteUnmentioned] removes the orphans. Does
-     * nothing if the user has no such session.
+     * The entities, facts and preferences extracted from it stay (they are
+     * long-term memory; preferences lose the quote of the user's words);
+     * [EntityMemory.deleteUnmentioned] removes orphaned entities. Does nothing
+     * if the user has no such session.
      */
     fun deleteConversation(userId: String, sessionId: String) {
         db.run(Cypher.DELETE_CONVERSATION, "user_id" to userId, "session_id" to sessionId)
@@ -199,6 +217,20 @@ class ShortTermMemory(
     /** Return the last [n] messages of one conversation, oldest first, e.g. n = 21. */
     fun getLast(userId: String, sessionId: String, n: Int): List<Message> =
         db.run(Cypher.GET_LAST_MESSAGES, "user_id" to userId, "session_id" to sessionId, "n" to n)
+            .map(::messageFromRow)
+
+    /**
+     * Return the [n] messages just before a position in one conversation, oldest first.
+     *
+     * Unlike [getLast], this works for any message, also one followed by
+     * messages saved after it (a long chat imported at once).
+     *
+     * @param position The message's position; only earlier messages come back, e.g. 40.
+     * @param n How many messages, e.g. 20.
+     * @return Up to n messages, oldest first. Empty if there are none before it.
+     */
+    fun getBefore(userId: String, sessionId: String, position: Long, n: Int): List<Message> =
+        db.run(Cypher.GET_MESSAGES_BEFORE, "user_id" to userId, "session_id" to sessionId, "position" to position, "n" to n)
             .map(::messageFromRow)
 
     /** Return the messages from the last [minutes] minutes, oldest first. Empty if none are that recent. */
@@ -295,7 +327,10 @@ class ShortTermMemory(
      * @param query What to look for, e.g. "sister hotel".
      * @param sessionId Search only this conversation; null searches all of this user's.
      * @param limit The most hits to return, e.g. 5.
-     * @param minScore The similarity floor, 0 to 1 ((1 + cosine) / 2).
+     * @param minScore The similarity floor, 0 to 1 ((1 + cosine) / 2), e.g. 0.6
+     *     ([MIN_SCORE]; 0.5 is cosine 0, so it keeps almost everything).
+     * @param excludeSessionId Leave out this conversation, e.g. the current one
+     *     when looking in the others; null leaves nothing out.
      * @return The hits, best first. Empty if nothing clears [minScore].
      */
     suspend fun search(
@@ -303,8 +338,9 @@ class ShortTermMemory(
         query: String,
         sessionId: String? = null,
         limit: Int = 5,
-        minScore: Double = 0.5,
+        minScore: Double = MIN_SCORE,
         mode: SearchMode = SearchMode.RRF,
+        excludeSessionId: String? = null,
     ): List<SearchResult> {
         val embedding = embedder.embed(query)
         val candidates = db.run(
@@ -314,6 +350,7 @@ class ShortTermMemory(
             "query_embedding" to embedding,
             "user_id" to userId,
             "session_id" to sessionId,
+            "exclude_session_id" to excludeSessionId,
         ).map {
             Candidate(
                 it["id"] as String,

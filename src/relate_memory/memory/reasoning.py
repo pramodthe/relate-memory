@@ -72,9 +72,10 @@ class Trace:
     outcome: str  # the reply, or the error
     success: bool
     step_count: int
-    completed_at: datetime | None = None
+    completed_at: datetime | None = None  # when the trace was saved
     score: float | None = None  # similarity, when found by similar_traces()
     feedback: str | None = None  # the user's verdict: "up" (right), "down" (wrong) or None
+    asked_at: datetime | None = None  # when the question was asked (its message's time)
 
 
 @dataclass
@@ -121,6 +122,7 @@ def _to_trace(row: dict[str, Any]) -> Trace:
         id=row["id"], session_id=row["session_id"], task=row["task"], outcome=row["outcome"],
         success=row["success"], step_count=row["step_count"],
         completed_at=row.get("completed_at"), score=row.get("score"), feedback=row.get("feedback"),
+        asked_at=row.get("asked_at"),
     )
 
 
@@ -472,7 +474,8 @@ def past_tasks_block(past: list[PastTask]) -> str:
     lines = []
     for p in past:
         t = p.trace
-        when = f"{t.completed_at:%Y-%m-%d}, " if t.completed_at else ""
+        asked = t.asked_at or t.completed_at
+        when = f"{asked:%Y-%m-%d}, " if asked else ""
         confirmed = ", the user confirmed this answer" if t.feedback == "up" else ""
         lines.append(f'- "{t.task.strip()}" ({when}similarity {t.score:.2f}{confirmed})')
         for c in p.useful_calls:

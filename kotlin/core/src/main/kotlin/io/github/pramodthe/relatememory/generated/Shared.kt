@@ -36,16 +36,20 @@ WITH c
 OPTIONAL MATCH (c)-[:HAS_MESSAGE]->(last:Message)
 WHERE NOT (last)-[:NEXT_MESSAGE]->()
 
-// (d) Create the new message and attach it to the conversation.
+// (d) Create the new message and attach it to the conversation. Its position
+//     comes from a counter on the conversation, so a deleted last message's
+//     number is never given again (a saved summary remembers numbers);
+//     last.position + 1 is for conversations saved before the counter.
 CREATE (m:Message {
     id:         randomUUID(),
     role:       ${'$'}role,
     content:    ${'$'}content,
     embedding:  ${'$'}embedding,
     created_at: coalesce(${'$'}created_at, datetime()),
-    position:   coalesce(last.position + 1, 0)
+    position:   coalesce(c.next_position, last.position + 1, 0)
 })
 CREATE (c)-[:HAS_MESSAGE]->(m)
+SET c.next_position = m.position + 1
 
 // (d2) Its chunks: sentence-size pieces with their own embeddings, which is
 //      what search looks up (${'$'}chunks: [{text, embedding, position}]).
@@ -70,7 +74,13 @@ m.position AS position, m.created_at AS created_at
 """
     val CHUNK_VECTOR_INDEX = """chunk_embedding"""
     val DELETE_CONVERSATION = """
-MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Conversation {session_id: ${'$'}session_id})
+MATCH (u:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Conversation {session_id: ${'$'}session_id})
+// Preferences learned here stay, without the quote of the user's words.
+CALL (u, c) {
+  MATCH (c)-[:HAS_MESSAGE]->(said:Message)
+  MATCH (u)-[:HAS_PREFERENCE]->(p:Preference {source_message_id: said.id})
+  SET p.evidence = null
+}
 OPTIONAL MATCH (c)-[:HAS_MESSAGE]->(m:Message)
 OPTIONAL MATCH (m)-[:HAS_CHUNK]->(chunk:Chunk)
 DETACH DELETE c, m, chunk
@@ -78,7 +88,7 @@ DETACH DELETE c, m, chunk
     val DELETE_MESSAGE = """
 // (a) Find the message (only in this user's conversations), and its
 //     neighbours on both sides (either may be null).
-MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Conversation)-[:HAS_MESSAGE]->(m:Message {id: ${'$'}message_id})
+MATCH (u:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Conversation)-[:HAS_MESSAGE]->(m:Message {id: ${'$'}message_id})
 OPTIONAL MATCH (prev:Message)-[:NEXT_MESSAGE]->(m)
 OPTIONAL MATCH (m)-[:NEXT_MESSAGE]->(next:Message)
 
@@ -88,10 +98,25 @@ FOREACH (_ IN CASE WHEN prev IS NOT NULL AND next IS NOT NULL THEN [1] ELSE [] E
 FOREACH (_ IN CASE WHEN prev IS NULL AND next IS NOT NULL THEN [1] ELSE [] END |
     CREATE (c)-[:FIRST_MESSAGE]->(next))
 
-// (c) Delete m's chunks, then m. DETACH also removes its old relationships, including
+// (c) Copies of its words: the trace of the question it asked (its task is
+//     the question's text), and the quote of preferences learned from it
+//     (the preference itself stays, like facts).
+CALL (m) {
+  MATCH (t:ReasoningTrace)-[:INITIATED_BY]->(m)
+  OPTIONAL MATCH (t)-[:HAS_STEP]->(s:ReasoningStep)
+  OPTIONAL MATCH (s)-[:USES_TOOL]->(call:ToolCall)
+  DETACH DELETE t, s, call
+}
+CALL (u, m) { MATCH (u)-[:HAS_PREFERENCE]->(p:Preference {source_message_id: m.id}) SET p.evidence = null }
+
+// (c2) Delete m's chunks, then m. DETACH also removes its old relationships, including
 //     prev->m, m->next and (if it was first) FIRST_MESSAGE->m.
 CALL (m) { MATCH (m)-[:HAS_CHUNK]->(chunk:Chunk) DETACH DELETE chunk }
 DETACH DELETE m
+
+// (d) The saved summary may quote the deleted message: drop it (the next
+//     summary is made again from the messages that are left).
+REMOVE c.summary, c.summary_until, c.summary_updated_at
 RETURN count(*) AS deleted
 """
     val GET_CONVERSATION = """
@@ -129,6 +154,17 @@ ORDER BY m.position ASC
 MATCH (a:Message)-[:NEXT_MESSAGE]->(b:Message)
 WHERE a.id IN ${'$'}ids AND b.id IN ${'$'}ids
 RETURN a.id AS before_id, b.id AS after_id
+"""
+    val GET_MESSAGES_BEFORE = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(:Conversation {session_id: ${'$'}session_id})
+      -[:HAS_MESSAGE]->(m:Message)
+WHERE m.position < ${'$'}position
+WITH m ORDER BY m.position DESC LIMIT ${'$'}n
+RETURN 
+m.id AS id, m.role AS role, m.content AS content,
+m.position AS position, m.created_at AS created_at
+
+ORDER BY m.position ASC
 """
     val GET_MESSAGES_SINCE = """
 MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(:Conversation {session_id: ${'$'}session_id})
@@ -172,13 +208,15 @@ RETURN c.session_id AS session_id
     val SEARCH_CANDIDATES = """
 CALL () {
   MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Conversation)-[:HAS_MESSAGE]->(m:Message)
-  WHERE ${'$'}session_id IS NULL OR c.session_id = ${'$'}session_id
+  WHERE (${'$'}session_id IS NULL OR c.session_id = ${'$'}session_id)
+    AND (${'$'}exclude_session_id IS NULL OR c.session_id <> ${'$'}exclude_session_id)
   SEARCH m IN (VECTOR INDEX message_embedding FOR ${'$'}query_embedding LIMIT ${'$'}candidates)
   RETURN m
   UNION
   MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Conversation)-[:HAS_MESSAGE]->(m:Message)
         -[:HAS_CHUNK]->(chunk:Chunk)
-  WHERE ${'$'}session_id IS NULL OR c.session_id = ${'$'}session_id
+  WHERE (${'$'}session_id IS NULL OR c.session_id = ${'$'}session_id)
+    AND (${'$'}exclude_session_id IS NULL OR c.session_id <> ${'$'}exclude_session_id)
   SEARCH chunk IN (VECTOR INDEX chunk_embedding FOR ${'$'}query_embedding LIMIT ${'$'}candidates)
   RETURN m
 }
@@ -206,6 +244,15 @@ OPTIONAL MATCH (s0)-[:MERGED_INTO]->(s_kept:Entity)
 OPTIONAL MATCH (t0)-[:MERGED_INTO]->(t_kept:Entity)
 WITH u, rel, msg, coalesce(s_kept, s0) AS s, coalesce(t_kept, t0) AS t
 WHERE s <> t   // no fact from an entity to itself
+
+// A symmetric fact is one Fact whichever way it is said ("Anna SIBLING_OF
+// user" = "user SIBLING_OF Anna"): if it is stored the other way round only,
+// use that direction (rel.symmetric: set by add_relations from the ontology).
+WITH u, rel, msg, s, t,
+     coalesce(rel.symmetric, false)
+     AND NOT EXISTS { (s)-[:SUBJECT_OF]->(:Fact {type: rel.type})-[:OBJECT]->(t) }
+     AND EXISTS { (t)-[:SUBJECT_OF]->(:Fact {type: rel.type})-[:OBJECT]->(s) } AS flip
+WITH u, rel, msg, CASE WHEN flip THEN t ELSE s END AS s, CASE WHEN flip THEN s ELSE t END AS t
 
 // One Fact node per (subject, type, object). MERGE on the whole path: s and t
 // are already found, so only a missing Fact and its two links get created.
@@ -637,7 +684,12 @@ internal object ResolutionCypher {
                                      WHEN f_later THEN f.ended_by_message ELSE same.ended_by_message END,
         same.updated_at = datetime()
     WITH f, same, current
-    CALL (f, same) { MATCH (m:Message)-[r:STATES]->(f) MERGE (m)-[:STATES]->(same) DELETE r }
+    CALL (f, same) {
+      MATCH (m:Message)-[r:STATES]->(f)
+      MERGE (m)-[moved:STATES]->(same)
+      SET moved.evidence = coalesce(moved.evidence, r.evidence)  // keep the quote
+      DELETE r
+    }
     CALL (f, same) { MATCH (st:ReasoningStep)-[r:USED_FACT]->(f) MERGE (st)-[:USED_FACT]->(same) DELETE r }
     // A current fact has not been replaced: its old "replaced by" links go.
     CALL (same, current) { MATCH (same)-[r:SUPERSEDED_BY]->(:Fact) WHERE current DELETE r }
@@ -648,6 +700,15 @@ internal object ResolutionCypher {
     CALL (f, same) { MATCH (p:Fact)-[r:SUPERSEDED_BY]->(f) WHERE p <> same MERGE (p)-[:SUPERSEDED_BY]->(same) DELETE r }
     DETACH DELETE f
   }"""
+    val FIND_ALIAS_FACTS = """
+MATCH (a:Entity {user_id: ${'$'}user_id})-[:SUBJECT_OF]->(f:Fact {type: 'ALIAS_OF'})-[:OBJECT]->(b:Entity {user_id: ${'$'}user_id})
+WHERE f.valid_until IS NULL AND a <> b
+  AND NOT (a)-[:MERGED_INTO]->() AND NOT (b)-[:MERGED_INTO]->()
+WITH f, CASE WHEN a.key = 'user' THEN b ELSE a END AS alias, CASE WHEN a.key = 'user' THEN a ELSE b END AS name
+RETURN alias.id AS alias_id, alias.name AS alias, name.id AS name_id, name.name AS name,
+       coalesce(f.user_support, 0) > 0 AS by_user,
+       EXISTS { (alias)-[:SAME_AS]-(name) } AS flagged
+"""
     val FIND_DUPLICATE_CANDIDATES = """
 MATCH (a:Entity {user_id: ${'$'}user_id})-[:SUBJECT_OF|OBJECT]-(fa:Fact)-[:SUBJECT_OF|OBJECT]-(n:Entity)
       -[:SUBJECT_OF|OBJECT]-(fb:Fact)-[:SUBJECT_OF|OBJECT]-(b:Entity {user_id: ${'$'}user_id})
@@ -675,7 +736,8 @@ WHERE n <> r AND n <> u AND fn.valid_until IS NULL AND n.name <> toLower(n.name)
   AND (fr.type IN ${'$'}symmetric
        OR EXISTS { (u)-[:SUBJECT_OF]->(fr) } = EXISTS { (u)-[:SUBJECT_OF]->(fn) })
 WITH r, fr.type AS relation,
-     collect(DISTINCT {id: n.id, name: n.name, flagged: EXISTS { (r)-[:SAME_AS]-(n) }}) AS named
+     collect(DISTINCT {id: n.id, name: n.name, flagged: EXISTS { (r)-[:SAME_AS]-(n) },
+                       aliased: r.key IN coalesce(n.alias_keys, [])}) AS named
 RETURN r.id AS role_id, r.name AS role, relation, named
 ORDER BY role
 """
@@ -735,7 +797,12 @@ CALL (old, keep) {
                                      WHEN f_later THEN f.ended_by_message ELSE same.ended_by_message END,
         same.updated_at = datetime()
     WITH f, same, current
-    CALL (f, same) { MATCH (m:Message)-[r:STATES]->(f) MERGE (m)-[:STATES]->(same) DELETE r }
+    CALL (f, same) {
+      MATCH (m:Message)-[r:STATES]->(f)
+      MERGE (m)-[moved:STATES]->(same)
+      SET moved.evidence = coalesce(moved.evidence, r.evidence)  // keep the quote
+      DELETE r
+    }
     CALL (f, same) { MATCH (st:ReasoningStep)-[r:USED_FACT]->(f) MERGE (st)-[:USED_FACT]->(same) DELETE r }
     // A current fact has not been replaced: its old "replaced by" links go.
     CALL (same, current) { MATCH (same)-[r:SUPERSEDED_BY]->(:Fact) WHERE current DELETE r }
@@ -780,7 +847,12 @@ CALL (old, keep) {
                                      WHEN f_later THEN f.ended_by_message ELSE same.ended_by_message END,
         same.updated_at = datetime()
     WITH f, same, current
-    CALL (f, same) { MATCH (m:Message)-[r:STATES]->(f) MERGE (m)-[:STATES]->(same) DELETE r }
+    CALL (f, same) {
+      MATCH (m:Message)-[r:STATES]->(f)
+      MERGE (m)-[moved:STATES]->(same)
+      SET moved.evidence = coalesce(moved.evidence, r.evidence)  // keep the quote
+      DELETE r
+    }
     CALL (f, same) { MATCH (st:ReasoningStep)-[r:USED_FACT]->(f) MERGE (st)-[:USED_FACT]->(same) DELETE r }
     // A current fact has not been replaced: its old "replaced by" links go.
     CALL (same, current) { MATCH (same)-[r:SUPERSEDED_BY]->(:Fact) WHERE current DELETE r }
@@ -826,7 +898,12 @@ CALL (old, keep) {
                                      WHEN f_later THEN f.ended_by_message ELSE same.ended_by_message END,
         same.updated_at = datetime()
     WITH f, same, current
-    CALL (f, same) { MATCH (m:Message)-[r:STATES]->(f) MERGE (m)-[:STATES]->(same) DELETE r }
+    CALL (f, same) {
+      MATCH (m:Message)-[r:STATES]->(f)
+      MERGE (m)-[moved:STATES]->(same)
+      SET moved.evidence = coalesce(moved.evidence, r.evidence)  // keep the quote
+      DELETE r
+    }
     CALL (f, same) { MATCH (st:ReasoningStep)-[r:USED_FACT]->(f) MERGE (st)-[:USED_FACT]->(same) DELETE r }
     // A current fact has not been replaced: its old "replaced by" links go.
     CALL (same, current) { MATCH (same)-[r:SUPERSEDED_BY]->(:Fact) WHERE current DELETE r }
@@ -877,6 +954,8 @@ internal object PreferencesCypher {
     val ADD_PREFERENCE = """
 MERGE (u:User {id: ${'$'}user_id})
   ON CREATE SET u.created_at = datetime()
+WITH u
+OPTIONAL MATCH (u)-[:HAS_CONVERSATION]->(:Conversation)-[:HAS_MESSAGE]->(msg:Message {id: ${'$'}message_id})
 CREATE (p:Preference {
     id:                randomUUID(),
     category:          ${'$'}category,
@@ -886,7 +965,7 @@ CREATE (p:Preference {
     embedding:         ${'$'}embedding,
     source_message_id: ${'$'}message_id,
     evidence:          ${'$'}evidence,
-    valid_from:        datetime()
+    valid_from:        coalesce(msg.created_at, datetime())
 })
 CREATE (u)-[:HAS_PREFERENCE]->(p)
 
@@ -1016,7 +1095,8 @@ WHERE size(useful_calls) > 0
 RETURN 
 t.id AS id, t.session_id AS session_id, t.task AS task, t.outcome AS outcome,
 t.success AS success, t.step_count AS step_count, t.completed_at AS completed_at,
-t.feedback AS feedback
+t.feedback AS feedback,
+coalesce(head([(t)-[:INITIATED_BY]->(q:Message) | q.created_at]), t.completed_at) AS asked_at
 , score, useful_calls
 // Answers the user confirmed come first, then the most similar.
 ORDER BY coalesce(feedback = 'up', false) DESC, score DESC
@@ -1027,7 +1107,8 @@ MATCH (:User {id: ${'$'}user_id})-[:HAS_TRACE]->(t:ReasoningTrace)
 RETURN 
 t.id AS id, t.session_id AS session_id, t.task AS task, t.outcome AS outcome,
 t.success AS success, t.step_count AS step_count, t.completed_at AS completed_at,
-t.feedback AS feedback
+t.feedback AS feedback,
+coalesce(head([(t)-[:INITIATED_BY]->(q:Message) | q.created_at]), t.completed_at) AS asked_at
 
 ORDER BY t.completed_at DESC
 LIMIT ${'$'}limit
@@ -1132,7 +1213,8 @@ WITH t, score WHERE score >= ${'$'}min_score
 RETURN 
 t.id AS id, t.session_id AS session_id, t.task AS task, t.outcome AS outcome,
 t.success AS success, t.step_count AS step_count, t.completed_at AS completed_at,
-t.feedback AS feedback
+t.feedback AS feedback,
+coalesce(head([(t)-[:INITIATED_BY]->(q:Message) | q.created_at]), t.completed_at) AS asked_at
 , score
 ORDER BY score DESC
 LIMIT ${'$'}limit
@@ -1148,7 +1230,8 @@ ORDER BY total_calls DESC
     val TRACE_COLUMNS = """
 t.id AS id, t.session_id AS session_id, t.task AS task, t.outcome AS outcome,
 t.success AS success, t.step_count AS step_count, t.completed_at AS completed_at,
-t.feedback AS feedback
+t.feedback AS feedback,
+coalesce(head([(t)-[:INITIATED_BY]->(q:Message) | q.created_at]), t.completed_at) AS asked_at
 """
     val TRACE_STEPS = """
 MATCH (:User {id: ${'$'}user_id})-[:HAS_TRACE]->(t:ReasoningTrace {id: ${'$'}trace_id})-[:HAS_STEP]->(s:ReasoningStep)
@@ -1203,6 +1286,13 @@ WHERE ${'$'}include_ended OR p.valid_until IS NULL
 OPTIONAL MATCH (p)-[replaced:SUPERSEDED_BY]->(newer:Preference)
 WHERE ${'$'}include_ended
 RETURN u, has, p, replaced, newer
+LIMIT ${'$'}limit
+"""
+    val TRACES = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_TRACE]->(t:ReasoningTrace)
+WITH t ORDER BY t.completed_at DESC LIMIT 30
+MATCH (t)-[has:HAS_STEP]->(s:ReasoningStep)-[touched:TOUCHED]->(e:Entity)
+RETURN t, has, s, touched, e
 LIMIT ${'$'}limit
 """
 }

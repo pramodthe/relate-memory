@@ -32,11 +32,13 @@ Step 6, for each message:
 
 Then, once per turn, look for duplicate entities and merge or flag them
 (`memory/resolution.py`): names inside each other with shared neighbours
-("Granvia" / "Hotel Granvia"), and role words ("sister" next to the named
-Anna, both the user's sibling). A merged-away name becomes an alias, and
-every lookup by name also matches aliases, so "sister" finds Anna. The
-extraction prompt prevents most role-word persons in the first place:
-"my sister Anna" is one person, Anna, with the alias "sister".
+("Granvia" / "Hotel Granvia"), role words ("sister" merges into Anna only
+when Anna already has the alias "sister"; "my brother" next to Anna, both
+the user's siblings, is only flagged), and "another name for" facts the user
+stated ("Bob is Robert"). A merged-away name becomes an alias, and every
+lookup by name also matches aliases, so "sister" finds Anna. The extraction
+prompt prevents most role-word persons in the first place: "my sister Anna"
+is one person, Anna, with the alias "sister".
 
 So one turn costs at least 3 LLM calls: the chat answer, plus one extraction
 per message.

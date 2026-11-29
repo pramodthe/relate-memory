@@ -36,6 +36,22 @@ RETURN a.id AS a_id, a.name AS a_name, b.id AS b_id, b.name AS b_name,
 ORDER BY size(shared) DESC
 """
 
+# "Another name for": a current ALIAS_OF fact ("Bob ALIAS_OF Robert") says the
+# two are one person. Without this rule the fact would block merging, since a
+# fact between two entities normally means they are two things. by_user: the
+# user said it (the assistant's guess alone only flags the pair). The user's
+# own entity is always the one kept: "user ALIAS_OF Bob" ("call me Bob") makes
+# Bob another name of the user, never the other way round.
+FIND_ALIAS_FACTS = """
+MATCH (a:Entity {user_id: $user_id})-[:SUBJECT_OF]->(f:Fact {type: 'ALIAS_OF'})-[:OBJECT]->(b:Entity {user_id: $user_id})
+WHERE f.valid_until IS NULL AND a <> b
+  AND NOT (a)-[:MERGED_INTO]->() AND NOT (b)-[:MERGED_INTO]->()
+WITH f, CASE WHEN a.key = 'user' THEN b ELSE a END AS alias, CASE WHEN a.key = 'user' THEN a ELSE b END AS name
+RETURN alias.id AS alias_id, alias.name AS alias, name.id AS name_id, name.name AS name,
+       coalesce(f.user_support, 0) > 0 AS by_user,
+       EXISTS { (alias)-[:SAME_AS]-(name) } AS flagged
+"""
+
 # Combine duplicate Fact f into Fact same (both say the same thing), then
 # delete f. Every link to f (sources, answers that used it, replacements)
 # moves to same. Used by MERGE_ENTITIES (needs f and same).
@@ -67,7 +83,12 @@ COMBINE_FACTS = """CALL (f, same) {
                                      WHEN f_later THEN f.ended_by_message ELSE same.ended_by_message END,
         same.updated_at = datetime()
     WITH f, same, current
-    CALL (f, same) { MATCH (m:Message)-[r:STATES]->(f) MERGE (m)-[:STATES]->(same) DELETE r }
+    CALL (f, same) {
+      MATCH (m:Message)-[r:STATES]->(f)
+      MERGE (m)-[moved:STATES]->(same)
+      SET moved.evidence = coalesce(moved.evidence, r.evidence)  // keep the quote
+      DELETE r
+    }
     CALL (f, same) { MATCH (st:ReasoningStep)-[r:USED_FACT]->(f) MERGE (st)-[:USED_FACT]->(same) DELETE r }
     // A current fact has not been replaced: its old "replaced by" links go.
     CALL (same, current) { MATCH (same)-[r:SUPERSEDED_BY]->(:Fact) WHERE current DELETE r }
@@ -190,8 +211,10 @@ RETURN old.name AS old_name, keep.name AS keep_name
 #
 # A role word is told apart from a name by its letters: "sister" has no
 # capital, "Anna" has one. Simple, and wrong for a name typed in lower case.
-# For each role-word person and relation, returns every named match: one
-# match is merged; two or more (two sisters) are only flagged.
+# For each role-word person and relation, returns every named match, and
+# whether that person already has the role word as an alias ("my sister
+# Anna" gave Anna the alias "sister"). Only that is proof: "my brother" has
+# the same relation (SIBLING_OF) as Anna but is someone else.
 FIND_ROLE_WORD_MATCHES = """
 MATCH (u:Entity {user_id: $user_id, key: 'user'})
 MATCH (r:Entity {user_id: $user_id, type: 'PERSON'})-[:SUBJECT_OF|OBJECT]-(fr:Fact)-[:SUBJECT_OF|OBJECT]-(u)
@@ -203,7 +226,8 @@ WHERE n <> r AND n <> u AND fn.valid_until IS NULL AND n.name <> toLower(n.name)
   AND (fr.type IN $symmetric
        OR EXISTS { (u)-[:SUBJECT_OF]->(fr) } = EXISTS { (u)-[:SUBJECT_OF]->(fn) })
 WITH r, fr.type AS relation,
-     collect(DISTINCT {id: n.id, name: n.name, flagged: EXISTS { (r)-[:SAME_AS]-(n) }}) AS named
+     collect(DISTINCT {id: n.id, name: n.name, flagged: EXISTS { (r)-[:SAME_AS]-(n) },
+                       aliased: r.key IN coalesce(n.alias_keys, [])}) AS named
 RETURN r.id AS role_id, r.name AS role, relation, named
 ORDER BY role
 """

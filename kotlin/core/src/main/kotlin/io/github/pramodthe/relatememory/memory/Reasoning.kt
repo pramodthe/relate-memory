@@ -47,7 +47,10 @@ data class StepRecord(val stepNumber: Int, val calls: MutableList<ToolCallRecord
  * @property task The user's question.
  * @property outcome The reply, or the error.
  * @property score Similarity, when found by a similarity search.
+ * @property completedAt When the trace was saved.
  * @property feedback The user's verdict: "up" (right), "down" (wrong) or null.
+ * @property askedAt When the question was asked (its message's time); differs from
+ *     [completedAt] for imported or replayed conversations.
  */
 data class Trace(
     val id: String,
@@ -59,6 +62,7 @@ data class Trace(
     val completedAt: OffsetDateTime? = null,
     val score: Double? = null,
     val feedback: String? = null,
+    val askedAt: OffsetDateTime? = null,
 )
 
 /** Running counts for one of a user's tools. */
@@ -94,6 +98,7 @@ private fun toTrace(row: Map<String, Any?>) = Trace(
     success = row["success"] == true,
     stepCount = row["step_count"].long(),
     completedAt = toDateTime(row["completed_at"]),
+    askedAt = toDateTime(row["asked_at"]),
     score = (row["score"] as Number?)?.toDouble(),
     feedback = row["feedback"] as String?,
 )
@@ -329,7 +334,7 @@ fun pastTasksBlock(past: List<PastTask>): String {
     val lines = mutableListOf<String>()
     for (p in past) {
         val t = p.trace
-        val `when` = t.completedAt?.let { it.format(DAY) + ", " } ?: ""
+        val `when` = (t.askedAt ?: t.completedAt)?.let { it.format(DAY) + ", " } ?: ""
         val confirmed = if (t.feedback == "up") ", the user confirmed this answer" else ""
         lines += "- \"${t.task.trim()}\" (${`when`}similarity ${String.format(Locale.ROOT, "%.2f", t.score ?: 0.0)}$confirmed)"
         for (c in p.usefulCalls) lines += "  found by: ${formatCall(c)} -> ${shorten(c.result, PAST_RESULT_CHARS)}"

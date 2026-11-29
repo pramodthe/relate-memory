@@ -17,6 +17,8 @@ different embedder (see `name`).
 from __future__ import annotations
 
 import math
+import threading
+from collections import OrderedDict
 from typing import Protocol, runtime_checkable
 
 
@@ -38,6 +40,73 @@ class Embedder(Protocol):
     def embed(self, text: str) -> list[float]: ...
 
     def embed_many(self, texts: list[str]) -> list[list[float]]: ...
+
+
+class CachingEmbedder:
+    """An embedder that remembers recent vectors, so the same text is embedded once.
+
+    One chat turn embeds the same text several times: the question for past
+    tasks, for search and for its trace, and a one-sentence message again as
+    its own chunk. With an embeddings API each call is a network request, so
+    MemoryClient wraps every embedder in this cache. The vectors are the same
+    as without it; only repeated calls are saved. Safe to share between threads.
+
+    Attributes:
+        inner: The embedder that makes the vectors.
+        name: The inner embedder's name (the cache doesn't change the model).
+    """
+
+    def __init__(self, inner: Embedder, max_entries: int = 512) -> None:
+        """Wrap an embedder.
+
+        Args:
+            inner: The embedder that makes the vectors, e.g. OpenAIEmbedder().
+            max_entries: How many texts to remember, e.g. 512; the least
+                recently used are forgotten first.
+        """
+        self.inner = inner
+        self.name = inner.name
+        self._max = max_entries
+        self._cache: OrderedDict[str, list[float]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    @property
+    def dimensions(self) -> int:
+        """Return the inner embedder's vector size."""
+        return self.inner.dimensions
+
+    def embed(self, text: str) -> list[float]:
+        """Return the vector of one text."""
+        return self.embed_many([text])[0]
+
+    def embed_many(self, texts: list[str]) -> list[list[float]]:
+        """Return the vectors of `texts`, asking the inner embedder only for new ones.
+
+        Args:
+            texts: The texts, e.g. ["I live in Tokyo.", "Where do I live?"].
+
+        Returns:
+            One vector per text, in the same order. Empty if `texts` is empty.
+        """
+        if not texts:
+            return []
+        found: dict[str, list[float]] = {}
+        with self._lock:
+            for text in texts:
+                if text in self._cache:
+                    self._cache.move_to_end(text)
+                    found[text] = self._cache[text]
+        missing = [t for t in dict.fromkeys(texts) if t not in found]
+        if missing:  # one request for all texts not seen recently
+            vectors = self.inner.embed_many(missing)
+            found.update(zip(missing, vectors, strict=True))
+            with self._lock:
+                for text, vector in zip(missing, vectors, strict=True):
+                    self._cache[text] = vector
+                    self._cache.move_to_end(text)
+                while len(self._cache) > self._max:
+                    self._cache.popitem(last=False)
+        return [found[t] for t in texts]
 
 
 class OpenAIEmbedder:

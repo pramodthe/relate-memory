@@ -25,6 +25,8 @@ CAPTIONS = {"Entity": "name", "Fact": "type", "Preference": "preference", "User"
 # Long lists of numbers, useless on screen and heavy in the page.
 HIDDEN_PROPERTIES = {"embedding", "task_embedding", "alias_keys"}
 ENDED_COLOR = "#C8C8C8"
+# Answers (reasoning traces), by the user's verdict: 👍, 👎, none.
+TRACE_COLORS = {"up": "#2E9E5B", "down": "#D64545", None: "#8C8C99"}
 # With topics: one color per topic (repeating after ten), the user in slate, facts in light grey.
 TOPIC_COLORS = ["#4C8BF5", "#34A853", "#F29900", "#9C5BD6", "#E5508A",
                 "#12A4AF", "#D9534F", "#8D6E63", "#7CB342", "#5C6BC0"]
@@ -43,6 +45,7 @@ def knowledge_graph_html(
     include_ended: bool = False,
     include_preferences: bool = True,
     include_messages: bool = False,
+    include_traces: bool = False,
     limit: int = 300,
     height: int = 600,
     topics: GraphAnalysis | None = None,
@@ -60,6 +63,9 @@ def knowledge_graph_html(
         include_preferences: Draw the user's preferences.
         include_messages: Draw the messages that stated each fact (captioned
             with their first words; click one to read it all).
+        include_traces: Draw the latest answers (reasoning memory, at most
+            30): each question, its tool rounds and the entities they looked
+            up; green if the user marked it right (👍), red if wrong (👎).
         limit: The most rows read per part (facts, preferences, messages),
             e.g. 300; a large memory is cut, not drawn whole.
         height: The drawing's height in pixels.
@@ -76,6 +82,8 @@ def knowledge_graph_html(
         rows += db.run_raw(cypher.PREFERENCES, **params)
     if include_messages:
         rows += db.run_raw(cypher.MESSAGES, **params)
+    if include_traces:
+        rows += db.run_raw(cypher.TRACES, **params)
     try:
         graph = to_visualization_graph(rows, node_caption=CAPTIONS)
     except ValueError:  # no nodes or relationships at all
@@ -87,6 +95,12 @@ def knowledge_graph_html(
         if "Message" in labels:  # its first words, quoted, so it can't be mistaken for an entity
             text = str(node.properties.get("content", ""))
             node.caption = f'"{text[:30]}…"' if len(text) > 30 else f'"{text}"'
+        if "ReasoningTrace" in labels:  # the question, and the user's verdict as its color
+            text = str(node.properties.get("task", ""))
+            node.caption = f"? {text[:30]}…" if len(text) > 30 else f"? {text}"
+            node.color = TRACE_COLORS.get(node.properties.get("feedback"), TRACE_COLORS[None])
+        if "ReasoningStep" in labels:
+            node.caption = f"step {node.properties.get('step_number', '')}"
         if ("Fact" in labels or "Preference" in labels) and node.properties.get("valid_until") is not None:
             node.caption = f"{node.caption} (ended)"
             node.color = ENDED_COLOR

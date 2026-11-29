@@ -7,12 +7,12 @@
 Bring your own by writing a class with the same methods.
 """
 
-from .embeddings import Embedder, LocalEmbedder, OpenAIEmbedder
+from .embeddings import CachingEmbedder, Embedder, LocalEmbedder, OpenAIEmbedder
 from .llm import LLM, ChatModel, LLMError, OpenAICompatibleLLM
 from .tokens import ApproxTokenCounter, HFTokenCounter, TokenCounter
 
 __all__ = [
     "ChatModel", "OpenAICompatibleLLM", "LLM", "LLMError",
-    "Embedder", "OpenAIEmbedder", "LocalEmbedder",
+    "Embedder", "OpenAIEmbedder", "LocalEmbedder", "CachingEmbedder",
     "TokenCounter", "ApproxTokenCounter", "HFTokenCounter",
 ]

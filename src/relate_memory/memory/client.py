@@ -18,7 +18,7 @@ from datetime import datetime
 
 from relate_memory.config import MemoryConfig
 from relate_memory.graph import Database, check_embedder, setup_schema
-from relate_memory.providers import ApproxTokenCounter, Embedder, OpenAIEmbedder, TokenCounter
+from relate_memory.providers import ApproxTokenCounter, CachingEmbedder, Embedder, OpenAIEmbedder, TokenCounter
 
 from . import users_cypher
 from .context import build_context
@@ -72,7 +72,9 @@ class MemoryClient:
         """
         self.config = config or MemoryConfig()
         self.settings = self.config  # the older name
-        self.embedder = embedder or OpenAIEmbedder()
+        # Cached: one turn embeds the same text several times (see CachingEmbedder).
+        embedder = embedder or OpenAIEmbedder()
+        self.embedder = embedder if isinstance(embedder, CachingEmbedder) else CachingEmbedder(embedder)
         self.tokens = tokens or ApproxTokenCounter()
         # Ask the embedder its size before opening the file: if that fails (no
         # key, no internet), the file was never opened, so it isn't left locked.

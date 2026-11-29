@@ -198,6 +198,15 @@ OPTIONAL MATCH (t0)-[:MERGED_INTO]->(t_kept:Entity)
 WITH u, rel, msg, coalesce(s_kept, s0) AS s, coalesce(t_kept, t0) AS t
 WHERE s <> t   // no fact from an entity to itself
 
+// A symmetric fact is one Fact whichever way it is said ("Anna SIBLING_OF
+// user" = "user SIBLING_OF Anna"): if it is stored the other way round only,
+// use that direction (rel.symmetric: set by add_relations from the ontology).
+WITH u, rel, msg, s, t,
+     coalesce(rel.symmetric, false)
+     AND NOT EXISTS {{ (s)-[:SUBJECT_OF]->(:Fact {{type: rel.type}})-[:OBJECT]->(t) }}
+     AND EXISTS {{ (t)-[:SUBJECT_OF]->(:Fact {{type: rel.type}})-[:OBJECT]->(s) }} AS flip
+WITH u, rel, msg, CASE WHEN flip THEN t ELSE s END AS s, CASE WHEN flip THEN s ELSE t END AS t
+
 // One Fact node per (subject, type, object). MERGE on the whole path: s and t
 // are already found, so only a missing Fact and its two links get created.
 MERGE (s)-[:SUBJECT_OF]->(f:Fact {{type: rel.type}})-[:OBJECT]->(t)
