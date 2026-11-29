@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.pramodthe.relatememory.ChatTurn
+import io.github.pramodthe.relatememory.MemoryConfig
 import io.github.pramodthe.relatememory.Memory
 import io.github.pramodthe.relatememory.agent.ToolCall
 import io.github.pramodthe.relatememory.agent.Agent
@@ -11,6 +12,7 @@ import io.github.pramodthe.relatememory.agent.Turn
 import io.github.pramodthe.relatememory.ingestion.MemoryUpdate
 import io.github.pramodthe.relatememory.ingestion.MemoryWriter
 import io.github.pramodthe.relatememory.memory.ConversationInfo
+import io.github.pramodthe.relatememory.memory.DuplicatePair
 import io.github.pramodthe.relatememory.memory.KnowledgeGraph
 import io.github.pramodthe.relatememory.memory.Message
 import io.github.pramodthe.relatememory.memory.Preference
@@ -21,6 +23,7 @@ import io.github.pramodthe.relatememory.memory.ToolStats
 import io.github.pramodthe.relatememory.memory.Trace
 import io.github.pramodthe.relatememory.memory.newSessionId
 import io.github.pramodthe.relatememory.providers.ChatModel
+import io.github.pramodthe.relatememory.providers.Embedder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.CancellationException
@@ -45,6 +48,8 @@ data class Overview(
     val mostTouched: List<String> = emptyList(),
     /** The latest answers' reasoning traces, newest first. */
     val traces: List<Trace> = emptyList(),
+    /** "Maybe the same" pairs waiting for the user's answer. */
+    val duplicates: List<DuplicatePair> = emptyList(),
 )
 
 /**
@@ -86,6 +91,18 @@ data class UiState(
     val items: List<ChatItem> = emptyList(),
     val chats: List<ConversationInfo> = emptyList(),
     val model: String = BuildConfig.LLM_MODEL,
+    /** The embedding model memory searches with, e.g. "EmbeddingGemma on this phone". */
+    val embedder: String = "",
+    /** True when the embeddings run on the phone (EmbeddingGemma), false for the cloud model. */
+    val onDevice: Boolean = false,
+    /** True once the EmbeddingGemma model is on the phone. */
+    val onDeviceReady: Boolean = false,
+    /** The model download's progress, 0..1; null when not downloading. */
+    val download: Float? = null,
+    /** Average time of one on-device embedding, in ms (null before the first). */
+    val embedMs: Double? = null,
+    /** Where the on-device model runs: "GPU" or "CPU" (null before it loads). */
+    val embedWhere: String? = null,
     /** Grows after every change to memory, so the Graph and Memory tabs know to reload. */
     val version: Int = 0,
     /** Whose memory is shown: [USER], or an evaluation scenario's user ("eval_correction"). */
@@ -108,41 +125,102 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     // turn afterwards, so the answer shows as soon as it is ready.
     private val agents = mutableMapOf<String, Agent>()
     private val writers = mutableMapOf<String, MemoryWriter>()
-    private val resultsFile = File(app.filesDir, "eval_results.json")
+    private var resultsFile = File(app.filesDir, "eval_results.json")
     private var evalJob: Job? = null
+    private var gemma: GemmaEmbedder? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val chat = AppModels.llm()
-                llm = chat
-                memory = openWithRetry(File(app.filesDir, "memory.rl").path, chat)
-                _state.update { it.copy(eval = EvalState(loadScenarios(app), loadResults(resultsFile))) }
-                val session = prefs.getString("session", null) ?: newSessionId().also(::rememberSession)
-                load(USER, session)
+                llm = AppModels.llm()
+                // On the phone if its model is there (and not switched off), else the cloud.
+                openMemory(onDevice = EmbeddingModel.isReady(app) && prefs.getBoolean("on_device", true))
             } catch (error: Exception) {
                 _state.update { it.copy(error = "Could not open memory: ${error.message}") }
             }
         }
     }
 
+    /**
+     * Open the memory for one embedder. Each has its own memory file (a file
+     * stays tied to the model that made its vectors), its own search floor and
+     * its own evaluation results.
+     */
+    private suspend fun openMemory(onDevice: Boolean) {
+        val app = getApplication<Application>()
+        evalJob?.cancel()
+        memory?.close()
+        memory = null
+        gemma?.close()
+        synchronized(agents) { agents.clear() }
+        synchronized(writers) { writers.clear() }
+        val embedder = if (onDevice) GemmaEmbedder(app).also { gemma = it } else AppModels.embedder()
+        val suffix = if (onDevice) "-gemma" else ""
+        resultsFile = File(app.filesDir, "eval_results$suffix.json")
+        val config = MemoryConfig(File(app.filesDir, "memory$suffix.rl").path,
+            searchMinScore = if (onDevice) AppModels.GEMMA_MIN_SCORE else AppModels.CLOUD_MIN_SCORE)
+        memory = openWithRetry(config, embedder)
+        _state.update {
+            it.copy(
+                embedder = if (onDevice) "EmbeddingGemma on this phone" else "${BuildConfig.EMBEDDING_MODEL.substringAfterLast('/')} (cloud)",
+                onDevice = onDevice, onDeviceReady = EmbeddingModel.isReady(app), error = null,
+                eval = EvalState(loadScenarios(app), loadResults(resultsFile)),
+            )
+        }
+        val session = prefs.getString("session$suffix", null) ?: newSessionId().also(::rememberSession)
+        load(USER, session)
+    }
+
     // Right after the app is updated or restarted, the old process may still
     // hold the file for a moment (Relate then fails with "internal error"), so
     // try a few times before giving up.
-    private suspend fun openWithRetry(path: String, chat: ChatModel): Memory {
+    private suspend fun openWithRetry(config: MemoryConfig, embedder: Embedder): Memory {
         repeat(4) {
             try {
-                return Memory.open(path, llm = chat, embedder = AppModels.embedder())
+                return Memory.open(llm = llm, embedder = embedder, config = config)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 delay(1_000)
             }
         }
-        return Memory.open(path, llm = chat, embedder = AppModels.embedder())
+        return Memory.open(llm = llm, embedder = embedder, config = config)
     }
 
-    private fun rememberSession(id: String) = prefs.edit().putString("session", id).apply()
+    /** Download EmbeddingGemma (184 MB) onto the phone, then search with it. */
+    fun downloadOnDeviceModel() {
+        if (_state.value.download != null) return
+        val app = getApplication<Application>()
+        _state.update { it.copy(download = 0f, error = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                EmbeddingModel.download(app) { p -> _state.update { it.copy(download = p) } }
+                _state.update { it.copy(download = null) }
+                useOnDevice(true)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _state.update { it.copy(download = null, error = "The download failed: ${error.message}") }
+            }
+        }
+    }
+
+    /** Search with EmbeddingGemma on the phone ([on]) or the cloud model; each has its own memory. */
+    fun useOnDevice(on: Boolean) {
+        if (_state.value.eval.running != null) return
+        prefs.edit().putBoolean("on_device", on).apply()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                openMemory(onDevice = on && EmbeddingModel.isReady(getApplication()))
+            } catch (error: Exception) {
+                _state.update { it.copy(error = "Could not open memory: ${error.message}") }
+            }
+        }
+    }
+
+    // The last chat, per memory file (on-device and cloud memories have their own chats).
+    private fun rememberSession(id: String) =
+        prefs.edit().putString(if (_state.value.onDevice) "session-gemma" else "session", id).apply()
 
     private fun agentFor(userId: String): Agent =
         synchronized(agents) { agents.getOrPut(userId) { Agent(memory!!.client, llm!!, userId, writeMemory = false) } }
@@ -352,8 +430,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Back to the app's own user and its last chat. */
     fun openMyMemory() {
-        val session = prefs.getString("session", null) ?: newSessionId().also(::rememberSession)
+        val key = if (_state.value.onDevice) "session-gemma" else "session"
+        val session = prefs.getString(key, null) ?: newSessionId().also(::rememberSession)
         viewModelScope.launch(Dispatchers.IO) { load(USER, session) }
+    }
+
+    /** Answer a "maybe the same" pair: [same] merges the two, otherwise they stay apart for good. */
+    fun settleDuplicate(pair: DuplicatePair, same: Boolean) {
+        val m = memory ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            m.settleDuplicate(user, pair, same)
+            _state.update { it.copy(version = it.version + 1) } // the Memory and Graph tabs reload
+        }
     }
 
     /** Mark an answer right ("up") or wrong ("down"); pressing the same one again clears it. */
@@ -419,7 +507,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             verdicts = m.client.reasoning.feedbackCounts(user),
             mostTouched = m.client.reasoning.mostTouched(user, 5).map { "${it["name"]} (${it["times"]})" },
             traces = m.client.reasoning.recentTraces(user, 10),
-        )
+            duplicates = m.duplicates(user),
+        ).also { _state.update { s -> s.copy(embedMs = gemma?.averageMs, embedWhere = gemma?.accelerator) } }
     }
 
     /** One stored trace as the Inspect view shows it: its steps as the graph keeps them (no prompt). */
@@ -449,5 +538,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         // Close the file, so nothing is left half-written.
         runBlocking(Dispatchers.IO) { memory?.close() }
+        gemma?.close()
     }
 }

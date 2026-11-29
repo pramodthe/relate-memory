@@ -681,5 +681,49 @@
    }
   ],
   "checks_need_value_facts": false
+ },
+ {
+  "name": "two_siblings",
+  "tests": "\"my brother\" next to the named sister Anna is not merged into her: memory asks instead",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "My sister Anna recommended Hotel Granvia in Kyoto.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "My brother is visiting me next week.",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "Who is visiting me next week?",
+    "expect": [
+     "brother"
+    ],
+    "reject": [
+     "anna (is|will be) visiting"
+    ],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [
+   {
+    "description": "'brother' is not merged into Anna",
+    "cypher": "\n                MATCH (a:Entity {user_id: $user_id, name: 'Anna'})\n                RETURN NOT EXISTS { MATCH (b:Entity {user_id: $user_id})-[:MERGED_INTO]->(a) WHERE toLower(b.name) = 'brother' }\n                       AND NOT 'brother' IN coalesce(a.alias_keys, []) AS ok"
+   },
+   {
+    "description": "'brother = Anna?' waits for the user's answer",
+    "cypher": "\n                MATCH (b:Entity {user_id: $user_id})-[s:SAME_AS]-(a:Entity {user_id: $user_id, name: 'Anna'})\n                WHERE toLower(b.name) = 'brother'\n                RETURN count(s) > 0 AND all(x IN collect(s.status) WHERE x = 'pending') AS ok"
+   }
+  ],
+  "checks_need_value_facts": false
  }
 ]

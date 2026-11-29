@@ -70,6 +70,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    // On-device embeddings: EmbeddingGemma on the GPU through LiteRT (the model is downloaded in the app).
+    implementation("com.google.ai.edge.litert:litert:2.4.1")
+    implementation("com.google.ai.edge.litert:litert-gpu:2.4.1")
 }
 
 // Optional, not in the repo: local experiments (e.g. on-device extraction tests) can add

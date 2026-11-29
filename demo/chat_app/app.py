@@ -133,7 +133,7 @@ def show_memory_update(update: MemoryUpdate) -> None:
 def show_knowledge_graph(user_id: str) -> None:
     """Draw the user's knowledge graph in the page, with options to show more."""
     st.title("Knowledge graph")
-    columns = st.columns(4)
+    columns = st.columns(5)
     show_topics = columns[0].toggle(
         "Topics", value=True,
         help="Graph analytics: each color is a topic (Louvain: groups of things linked more to each other "
@@ -142,6 +142,10 @@ def show_knowledge_graph(user_id: str) -> None:
     include_ended = columns[1].toggle("Ended facts", help="Facts and preferences that changed or were corrected, in grey.")
     include_preferences = columns[2].toggle("Preferences", value=True)
     include_messages = columns[3].toggle("Messages", help="The messages that stated each fact.")
+    include_traces = columns[4].toggle(
+        "Answers", help="The latest answers (decision traces) and what their tools looked up: "
+                        "green = you marked it right, red = wrong.",
+    )
     st.caption(
         f"User '{user_id}'. Facts are nodes: (Anna) -SUBJECT_OF-> (RECOMMENDED) -OBJECT-> (Hotel Granvia). "
         "Drag to move, scroll to zoom, click a node to see its properties."
@@ -149,7 +153,8 @@ def show_knowledge_graph(user_id: str) -> None:
     analysis = analyze_user(memory.db, user_id, save=False) if show_topics else None
     html = knowledge_graph_html(
         memory.db, user_id, include_ended=include_ended,
-        include_preferences=include_preferences, include_messages=include_messages, topics=analysis,
+        include_preferences=include_preferences, include_messages=include_messages,
+        include_traces=include_traces, topics=analysis,
     )
     if html is None:
         st.info("Nothing to draw yet: chat a little, and the people, places and facts will appear here.")
@@ -215,6 +220,26 @@ with st.sidebar:
         st.session_state["session_id"] = session_id
 
     show_prompt = st.toggle("Show what was sent to the LLM")
+
+    # "Maybe the same" pairs: memory wasn't sure two entities are one, so it asks.
+    pending = memory.long_term.resolver.pending(user_id)
+    if pending:
+        with st.expander(f"Maybe the same? ({len(pending)})", expanded=True):
+            st.caption("Memory wasn't sure these are one thing, so it kept both. Your answer is remembered.")
+            for pair in pending:
+                st.markdown(f"**{pair.a_name} = {pair.b_name}?**")
+                if pair.shared:
+                    st.caption("Why: both " + ", ".join(pair.shared))
+                for name, facts in ((pair.a_name, pair.a_facts), (pair.b_name, pair.b_facts)):
+                    st.caption(f"{name}: " + (" · ".join(facts) or "no other facts"))
+                same, different = st.columns(2)
+                key = f"{pair.a_id}-{pair.b_id}"
+                if same.button("Same", key=f"same-{key}", use_container_width=True):
+                    memory.long_term.resolver.settle(user_id, pair.a_id, pair.b_id, same=True)
+                    st.rerun()
+                if different.button("Different", key=f"different-{key}", use_container_width=True):
+                    memory.long_term.resolver.settle(user_id, pair.a_id, pair.b_id, same=False)
+                    st.rerun()
 
     # Reasoning memory: how this user's answers were found.
     with st.expander("How the agent works (reasoning memory)"):

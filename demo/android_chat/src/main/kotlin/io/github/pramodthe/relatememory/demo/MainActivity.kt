@@ -65,8 +65,9 @@ private fun App(model: ChatViewModel = viewModel()) {
                         Text("Relate Memory")
                         // Whose memory is shown: yours, or an evaluation scenario's.
                         val whose = scenarioOf(state.userId)?.let { "eval: $it" } ?: "chat ${state.sessionId.take(8)}"
+                        val search = if (state.onDevice) " · on-device search" else ""
                         Text(
-                            "${state.model.substringAfterLast('/')} · $whose",
+                            "${state.model.substringAfterLast('/')} · $whose$search",
                             style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }

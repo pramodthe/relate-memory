@@ -45,7 +45,25 @@ up inside the app, so don't share the built app.
 **Speed:** most of the wait is the embedder, not the LLM or the phone. A
 large embedding model over the internet can take seconds per call (Nebius
 Qwen3-Embedding-8B: 1.5 to 11 s). Memory embeds each text once per turn, but
-a turn still needs a few calls. A small or on-device embedder makes it fast.
+a turn still needs a few calls.
+
+**On-device search:** the Memory tab offers EmbeddingGemma 300M on the phone
+(184 MB from Google's MediaPipe model storage, under the Gemma terms,
+downloaded only when you tap Download). It runs on the GPU with LiteRT at
+full precision (half precision gives NaN for this model): about 115 ms a text
+on a Snapdragon 8 Elite, against 0.8 s on MediaPipe's CPU and 1–12 s for the
+cloud model; where there is no usable GPU, the CPU (about 0.25 s). Its
+vectors match Google's own pipeline (cosine 0.999), questions and stored
+texts get the model's prompts, and its search floor is 0.70, measured on the
+phone: every answer kept and no unrelated question finding anything, on 20
+LongMemEval questions. On the evaluation it answered 23/23 with 13/13 graph
+checks, in 2.9 s a typical answer (cloud embeddings: 10 s). It has its own
+memory file, chats and evaluation results; switch between "On this phone"
+and "Cloud" at any time.
+
+The phone's NPU would be faster still (Google measures 8–18 ms on this chip),
+but LiteRT needs Qualcomm's NPU libraries 1.16 or newer, which no public
+package ships yet (GenieX 0.12.0 has 1.15).
 
 Try: "My sister Anna recommended Hotel Granvia in Kyoto.", then **New chat**
 and "Which hotel did my sister recommend?". Or open **Eval** and run one

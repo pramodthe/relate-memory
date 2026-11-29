@@ -188,7 +188,8 @@ internal fun Learned(update: MemoryUpdate) {
             Text("🧠 $text", style = small, color = muted)
         }
         for (match in update.entityMatches) {
-            val text = if (match.action == "merged") "Merged: ${match.other} → ${match.kept}" else "Maybe the same: ${match.kept} ~ ${match.other}"
+            val text = if (match.action == "merged") "Merged: ${match.other} → ${match.kept}"
+            else "Maybe the same: ${match.kept} ~ ${match.other} (answer it in the Memory tab)"
             Text("🧠 $text (shared: ${match.shared.joinToString(", ")})", style = small, color = muted)
         }
         if (update.dropped.isNotEmpty()) Text("Not stored (not in the ontology): " + update.dropped.joinToString(" · "), style = small, color = muted)

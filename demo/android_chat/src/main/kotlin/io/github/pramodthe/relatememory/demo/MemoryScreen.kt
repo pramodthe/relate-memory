@@ -11,6 +11,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -27,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.pramodthe.relatememory.memory.DuplicatePair
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -45,6 +49,12 @@ fun MemoryScreen(state: UiState, model: ChatViewModel, modifier: Modifier, openC
 
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item { WhoseMemory(state, model) }
+        item { SearchModelCard(state, model) }
+        if (overview.duplicates.isNotEmpty()) {
+            section("Maybe the same? (${overview.duplicates.size})")
+            note("Memory wasn't sure these are one thing, so it kept both. Your answer is remembered.")
+            items(overview.duplicates, key = { it.aId + it.bId }) { pair -> DuplicateCard(pair, model) }
+        }
         section("Facts (${overview.facts.size})")
         if (overview.facts.isEmpty()) note("None yet.")
         items(overview.facts) { f ->
@@ -129,6 +139,70 @@ fun MemoryScreen(state: UiState, model: ChatViewModel, modifier: Modifier, openC
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
+    }
+}
+
+/**
+ * Which model memory searches with: EmbeddingGemma on the phone (fast,
+ * private, offline) or the cloud model; with the download when it isn't there.
+ */
+@Composable
+private fun SearchModelCard(state: UiState, model: ChatViewModel) {
+    val small = MaterialTheme.typography.labelSmall
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Search model: ${state.embedder}", style = MaterialTheme.typography.titleSmall)
+            state.embedMs?.takeIf { state.onDevice }?.let {
+                val where = state.embedWhere?.let { w -> "this phone's $w" } ?: "this phone"
+                Text("About ${"%.0f".format(it)} ms per text, on $where", style = small, color = muted)
+            }
+            when {
+                state.download != null -> {
+                    Text("Downloading EmbeddingGemma… ${(state.download * 100).roundToInt()}%", style = small)
+                    LinearProgressIndicator(progress = { state.download }, modifier = Modifier.fillMaxWidth())
+                }
+                !state.onDeviceReady -> {
+                    Text(
+                        "Every search calls a cloud model, which can take 1–12 s. EmbeddingGemma runs on this phone: " +
+                            "much faster, private, and it works offline. It has its own memory (start fresh).",
+                        style = small, color = muted,
+                    )
+                    OutlinedButton(onClick = model::downloadOnDeviceModel, enabled = state.eval.running == null) {
+                        Text("Download EmbeddingGemma (184 MB)")
+                    }
+                    Text("From Google's MediaPipe model storage, under the Gemma terms of use.", style = small, color = muted)
+                }
+                else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val idle = state.eval.running == null
+                    FilterChip(selected = state.onDevice, onClick = { model.useOnDevice(true) }, enabled = idle,
+                        label = { Text("On this phone") })
+                    FilterChip(selected = !state.onDevice, onClick = { model.useOnDevice(false) }, enabled = idle,
+                        label = { Text("Cloud") })
+                }
+            }
+        }
+    }
+}
+
+/** One "maybe the same" pair: why, a few facts of each, and the user's answer. */
+@Composable
+private fun DuplicateCard(pair: DuplicatePair, model: ChatViewModel) {
+    val small = MaterialTheme.typography.labelSmall
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("${pair.aName}  =  ${pair.bName} ?", style = MaterialTheme.typography.titleSmall)
+            if (pair.shared.isNotEmpty()) Text("Why: both ${pair.shared.joinToString(", ")}", style = small, color = muted)
+            for ((name, facts) in listOf(pair.aName to pair.aFacts, pair.bName to pair.bFacts)) {
+                Text("$name: " + facts.joinToString(" · ").ifEmpty { "no other facts" }, style = small, color = muted,
+                    modifier = Modifier.padding(top = 2.dp))
+            }
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { model.settleDuplicate(pair, same = true) }) { Text("Same") }
+                OutlinedButton(onClick = { model.settleDuplicate(pair, same = false) }) { Text("Different") }
+            }
+        }
     }
 }
 
