@@ -1,0 +1,150 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.pramodthe",
+    "module": "relate-memory-adk",
+    "version": "0.1.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.7.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "io.github.pramodthe",
+          "module": "relate-memory-core",
+          "version": {
+            "requires": "0.1.0"
+          }
+        },
+        {
+          "group": "com.google.adk",
+          "module": "google-adk-kotlin-core",
+          "version": {
+            "requires": "1.6.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "relate-memory-adk-0.1.0.jar",
+          "url": "relate-memory-adk-0.1.0.jar",
+          "size": 54930,
+          "sha512": "7896f8067c20e6ce0a4dbb6df4195248675f6333cd8b70e57c51c3ea7b85ae4813f5041f312efde6c0f36a9866a4d6cd96734486449a9db6e7bd59efe9a7b1e8",
+          "sha256": "6ceb2edfdb67fb8624bbdb6ce723ee3f3f625473c41fe697c9e41608d9704ac8",
+          "sha1": "91530efc3ae8b66fef7ad5c9a22e592132679023",
+          "md5": "2e8acbdf269ab4af7377ffb5abfd007d"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "io.github.pramodthe",
+          "module": "relate-memory-core",
+          "version": {
+            "requires": "0.1.0"
+          }
+        },
+        {
+          "group": "com.google.adk",
+          "module": "google-adk-kotlin-core",
+          "version": {
+            "requires": "1.6.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "relate-memory-adk-0.1.0.jar",
+          "url": "relate-memory-adk-0.1.0.jar",
+          "size": 54930,
+          "sha512": "7896f8067c20e6ce0a4dbb6df4195248675f6333cd8b70e57c51c3ea7b85ae4813f5041f312efde6c0f36a9866a4d6cd96734486449a9db6e7bd59efe9a7b1e8",
+          "sha256": "6ceb2edfdb67fb8624bbdb6ce723ee3f3f625473c41fe697c9e41608d9704ac8",
+          "sha1": "91530efc3ae8b66fef7ad5c9a22e592132679023",
+          "md5": "2e8acbdf269ab4af7377ffb5abfd007d"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "relate-memory-adk-0.1.0-sources.jar",
+          "url": "relate-memory-adk-0.1.0-sources.jar",
+          "size": 9063,
+          "sha512": "29e4ed8027868fb11dea8ea279c835342cba40bcc607774ade91d3f9a8d282a3d89d38929622ac0b3d40452713847c7a862544b8d8e37a24472463d9dd0d8d0e",
+          "sha256": "238092d732f3a471a8737b04d3c898cd88566ffa5ae5c58970d9f46140a22e02",
+          "sha1": "1194bb398acd6b34c26eecc9e2583776e9b27d05",
+          "md5": "a4e72c976ce9fc58ac4f22b78dfc242f"
+        }
+      ]
+    },
+    {
+      "name": "javadocElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "relate-memory-adk-0.1.0-javadoc.jar",
+          "url": "relate-memory-adk-0.1.0-javadoc.jar",
+          "size": 261,
+          "sha512": "1487e5a20c9e4d74f298e07c42e96a61be11b7a768c3fbc199ee138cd68e1fc2267d1cfe3f11f288acc05df755315344d052cc5f6f751f126ab4fe1caa5125ea",
+          "sha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+          "sha1": "2ad14aed781c4a73ed4dbb421966d408a0a06686",
+          "md5": "f43436d6bec321290f6af228ad602604"
+        }
+      ]
+    }
+  ]
+}
