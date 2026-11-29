@@ -35,7 +35,10 @@ Then, once per turn, look for duplicate entities and merge or flag them
 ("Granvia" / "Hotel Granvia"), role words ("sister" merges into Anna only
 when Anna already has the alias "sister"; "my brother" next to Anna, both
 the user's siblings, is only flagged), and "another name for" facts the user
-stated ("Bob is Robert"). A merged-away name becomes an alias, and every
+stated ("Bob is Robert"). Pairs memory isn't sure about are flagged and
+wait for the user's answer (`Memory.duplicates`, `Memory.settle_duplicate`;
+a Same/Different box in both demos): same merges them, different is kept on
+the pair so no rule merges or flags it again. A merged-away name becomes an alias, and every
 lookup by name also matches aliases, so "sister" finds Anna. The extraction
 prompt prevents most role-word persons in the first place: "my sister Anna"
 is one person, Anna, with the alias "sister".

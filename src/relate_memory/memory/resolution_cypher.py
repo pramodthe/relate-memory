@@ -29,6 +29,8 @@ WHERE n.key <> 'user'
   AND elementId(a) < elementId(b)        // each pair once, not (a,b) and (b,a)
   // a fact between them means two things
   AND NOT EXISTS { (a)-[:SUBJECT_OF|OBJECT]-(:Fact)-[:SUBJECT_OF|OBJECT]-(b) }
+  // the user said they are different
+  AND NOT EXISTS { (a)-[:SAME_AS {status: 'different'}]-(b) }
 WITH a, b, collect(DISTINCT n.name) AS shared
 OPTIONAL MATCH (a)-[same:SAME_AS]-(b)
 RETURN a.id AS a_id, a.name AS a_name, b.id AS b_id, b.name AS b_name,
@@ -171,12 +173,13 @@ CALL (old, keep) {
 }
 
 // 4. "Maybe the same" links: old's move to keep; one between old and keep is
-//    now answered, so it goes.
+//    now answered, so it goes. The user's "different" wins over "pending".
 CALL (old, keep) {
   MATCH (old)-[s:SAME_AS]-(other:Entity)
   FOREACH (_ IN CASE WHEN other <> keep THEN [1] ELSE [] END |
-    MERGE (keep)-[n:SAME_AS]->(other)
-      ON CREATE SET n += properties(s))
+    MERGE (keep)-[n:SAME_AS]-(other)
+      ON CREATE SET n += properties(s)
+      ON MATCH SET n.status = CASE WHEN s.status = 'different' THEN 'different' ELSE n.status END)
   DELETE s
 }
 
@@ -223,6 +226,7 @@ WHERE r <> u AND fr.valid_until IS NULL AND r.name = toLower(r.name)
 MATCH (n:Entity {user_id: $user_id, type: 'PERSON'})-[:SUBJECT_OF|OBJECT]-(fn:Fact {type: fr.type})-[:SUBJECT_OF|OBJECT]-(u)
 WHERE n <> r AND n <> u AND fn.valid_until IS NULL AND n.name <> toLower(n.name)
   AND NOT (n)-[:MERGED_INTO]->()
+  AND NOT EXISTS { (r)-[:SAME_AS {status: 'different'}]-(n) }  // the user said: someone else
   AND (fr.type IN $symmetric
        OR EXISTS { (u)-[:SUBJECT_OF]->(fr) } = EXISTS { (u)-[:SUBJECT_OF]->(fn) })
 WITH r, fr.type AS relation,
@@ -237,4 +241,41 @@ FLAG_SAME_AS = """
 MATCH (a:Entity {id: $a_id}), (b:Entity {id: $b_id})
 MERGE (a)-[s:SAME_AS]-(b)
   ON CREATE SET s.status = 'pending', s.shared = $shared, s.created_at = datetime()
+"""
+
+# The "maybe the same" pairs waiting for the user's answer, oldest first, each
+# with a few current facts of both, so they can be told apart. A SAME_AS link
+# is 'pending' until answered: "same" merges the two (the link goes),
+# "different" keeps the link with status 'different', so no rule merges or
+# flags the pair again.
+PENDING_DUPLICATES = """
+MATCH (a:Entity {user_id: $user_id})-[s:SAME_AS]->(b:Entity {user_id: $user_id})
+WHERE coalesce(s.status, 'pending') = 'pending'
+  AND NOT (a)-[:MERGED_INTO]->() AND NOT (b)-[:MERGED_INTO]->()
+RETURN a.id AS a_id, a.name AS a_name, b.id AS b_id, b.name AS b_name, a.type AS type,
+       coalesce(s.shared, []) AS shared, s.created_at AS flagged_at,
+       COLLECT { MATCH (x:Entity)-[:SUBJECT_OF]->(f:Fact)-[:OBJECT]->(y:Entity)
+                 WHERE (x = a OR y = a) AND f.valid_until IS NULL
+                 RETURN x.name + ' ' + f.type + ' ' + y.name LIMIT 3 } AS a_facts,
+       COLLECT { MATCH (x:Entity)-[:SUBJECT_OF]->(f:Fact)-[:OBJECT]->(y:Entity)
+                 WHERE (x = b OR y = b) AND f.valid_until IS NULL
+                 RETURN x.name + ' ' + f.type + ' ' + y.name LIMIT 3 } AS b_facts
+ORDER BY flagged_at
+"""
+
+# Both entities of a pair, if both are this user's and not merged away.
+GET_PAIR = """
+MATCH (a:Entity {id: $a_id, user_id: $user_id}), (b:Entity {id: $b_id, user_id: $user_id})
+WHERE a <> b AND NOT (a)-[:MERGED_INTO]->() AND NOT (b)-[:MERGED_INTO]->()
+RETURN a.name AS a_name, b.name AS b_name
+"""
+
+# The user's answer "different": kept on the pair's SAME_AS link (made if the
+# pair was never flagged), so no rule merges or flags it again.
+MARK_DIFFERENT = """
+MATCH (a:Entity {id: $a_id, user_id: $user_id}), (b:Entity {id: $b_id, user_id: $user_id})
+MERGE (a)-[s:SAME_AS]-(b)
+  ON CREATE SET s.shared = [], s.created_at = datetime()
+SET s.status = 'different', s.answered_at = datetime()
+RETURN count(s) AS marked
 """

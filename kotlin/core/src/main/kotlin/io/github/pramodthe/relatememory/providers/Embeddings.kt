@@ -32,6 +32,16 @@ interface Embedder {
 
     /** Return the vectors of several texts, in the same order. Empty in, empty out. */
     suspend fun embedMany(texts: List<String>): List<List<Double>>
+
+    /**
+     * True if this model embeds a question differently from the texts it should
+     * find (EmbeddingGemma: "task: search result | query: ..."). Memory then
+     * uses [embedQuery] for what it searches with; the cache keeps both apart.
+     */
+    val separateQueries: Boolean get() = false
+
+    /** Return the vector of a question or search text; by default the same as [embed]. */
+    suspend fun embedQuery(text: String): List<Double> = embed(text)
 }
 
 /**

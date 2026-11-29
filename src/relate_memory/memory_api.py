@@ -22,7 +22,8 @@ from relate_memory.agent import TOOL_SPECS, Agent, MemoryTools, ToolCall, record
 from relate_memory.config import MemoryConfig
 from relate_memory.ingestion import ConversationSummarizer, MemoryUpdate, MemoryWriter
 from relate_memory.memory import (
-    EntitySearchResult, Message, MemoryClient, Preference, Relation, SearchResult, new_session_id, out_of_date_note,
+    DuplicatePair, EntityMatch, EntitySearchResult, Message, MemoryClient, Preference, Relation, SearchResult,
+    new_session_id, out_of_date_note,
 )
 from relate_memory.memory.analytics import GraphAnalysis, SimilarPair, analyze_user, similar_entities
 from relate_memory.ontology import Ontology, load_ontology
@@ -294,6 +295,43 @@ class Memory:
             Empty if none is similar enough.
         """
         return similar_entities(self.client.db, user_id, min_similarity, limit)
+
+    def duplicates(self, user_id: str) -> list[DuplicatePair]:
+        """Return the "maybe the same" pairs waiting for the user's answer.
+
+        Memory merges two entities on its own only when the evidence is clear
+        ("Granvia" / "Hotel Granvia" with shared neighbours). When it isn't
+        ("sister" next to two named sisters, or "my brother" next to Anna),
+        it flags the pair instead; show these to the user and pass the answer
+        to settle_duplicate().
+
+        Args:
+            user_id: Whose entities, e.g. "alice".
+
+        Returns:
+            The pairs, oldest first, each with a few current facts of both.
+            Empty if none are waiting.
+        """
+        return self.client.long_term.resolver.pending(user_id)
+
+    def settle_duplicate(self, user_id: str, pair: DuplicatePair, same: bool) -> EntityMatch | None:
+        """Answer a "maybe the same" pair: merge the two, or keep them apart for good.
+
+        Same merges them (a real name is kept over a role word like "sister";
+        the other becomes its alias, so it still finds the entity). Different
+        is remembered: no automatic rule merges or flags the pair again (only
+        the user saying so explicitly, "Bob is Robert", still can).
+
+        Args:
+            user_id: Whose entities, e.g. "alice".
+            pair: From duplicates().
+            same: True if they are one thing, False if two.
+
+        Returns:
+            What was done ("merged" with the kept name, or "different"). None
+            if the pair no longer exists (e.g. already merged).
+        """
+        return self.client.long_term.resolver.settle(user_id, pair.a_id, pair.b_id, same)
 
     def facts(self, user_id: str, about: str | None = None, include_ended: bool = False) -> list[Relation]:
         """Return what memory holds as true (and, if asked, what used to be true).

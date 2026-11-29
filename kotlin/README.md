@@ -73,6 +73,17 @@ class MyEmbedder : Embedder {
 A model without tool calling can ignore `tools`: memory works without them
 (use `Agent(..., useTools = false)` or your own loop with `getContext`).
 
+A model that embeds questions differently from stored texts (EmbeddingGemma's
+"task: search result | query: ..." prompts) sets `separateQueries = true` and
+overrides `embedQuery`; memory then uses it for what it searches with. Set
+the search floor for your model with `MemoryConfig(searchMinScore = ...)`
+(0.6 was measured for all-MiniLM-L6-v2; on-device EmbeddingGemma: 0.70).
+
+For running such a model yourself, `text.SentencePiece` is a SentencePiece
+BPE tokenizer in plain Kotlin (it reads a `sentencepiece.model`, e.g.
+Gemma's) that gives exactly Google's sentencepiece ids. The phone demo's
+`GemmaEmbedder` runs EmbeddingGemma on the GPU with LiteRT this way.
+
 ## The API
 
 The same as Python's `Memory`, in Kotlin style:
@@ -84,6 +95,7 @@ The same as Python's `Memory`, in Kotlin style:
 | `search`, `get_context`, `facts`, `preferences`, `conversation` | `search`, `getContext`, `facts`, `preferences`, `conversation` |
 | `tools(user_id, session_id)` → `(specs, run)` | `tools(userId, sessionId)` → `ToolKit(specs, run)` |
 | `record_turn`, `set_feedback`, `agent` | `recordTurn`, `setFeedback`, `agent` |
+| `duplicates`, `settle_duplicate` | `duplicates`, `settleDuplicate` |
 | `delete_session`, `forget`, `close` | `deleteSession`, `forget`, `close` |
 
 ## How it stays the same as Python

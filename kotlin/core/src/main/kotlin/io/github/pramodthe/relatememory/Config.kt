@@ -1,5 +1,7 @@
 package io.github.pramodthe.relatememory
 
+import io.github.pramodthe.relatememory.memory.MIN_SCORE
+
 import java.io.File
 
 /**
@@ -14,10 +16,15 @@ import java.io.File
  *     On Android, pass a path inside the app's files folder.
  * @property valueFacts Also store times, dates, amounts and counts as facts
  *     ("meeting SCHEDULED_AT 2024-03-22 16:30"). Experimental, off by default.
+ * @property searchMinScore How similar a message must be to come back from
+ *     search, 0 to 1 ((1 + cosine) / 2), e.g. 0.6. Each embedding model uses
+ *     the scale differently: 0.6 was measured for all-MiniLM-L6-v2; measure
+ *     again for another model.
  */
 data class MemoryConfig(
     val databasePath: String = "memory.rl",
     val valueFacts: Boolean = false,
+    val searchMinScore: Double = MIN_SCORE,
 ) {
     /** The path as the database opens it: "~" expanded, relative paths made absolute. */
     val resolvedPath: String
@@ -45,6 +52,7 @@ data class MemoryConfig(
             MemoryConfig(
                 databasePath = databasePath ?: env("RELATE_DATABASE") ?: "memory.rl",
                 valueFacts = env("VALUE_FACTS")?.lowercase() == "true",
+                searchMinScore = env("SEARCH_MIN_SCORE")?.toDoubleOrNull() ?: MIN_SCORE,
             )
     }
 }

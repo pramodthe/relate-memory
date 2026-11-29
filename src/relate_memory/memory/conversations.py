@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Any
 
 from relate_memory.graph import Database
+from relate_memory.providers.embeddings import embed_query
 from relate_memory.text import Embedder, TokenCounter, split_into_chunks
 
 from . import conversations_cypher as cypher
@@ -38,7 +39,7 @@ RRF_K = 60  # the usual constant: dampens the difference between the top ranks
 # best match for a question the user never talked about scored 0.49-0.68
 # (median 0.56). At 0.6 all answers are kept and 84% of unrelated questions
 # find nothing, instead of almost none at 0.5 (cosine 0). Other embedders use
-# the scale differently: pass min_score to search() to tune it.
+# the scale differently: set MemoryConfig.search_min_score for another model.
 MIN_SCORE = 0.6
 
 
@@ -135,10 +136,12 @@ def message_from_row(row: dict[str, Any]) -> Message:
 
 
 class ShortTermMemory:
-    def __init__(self, db: Database, embedder: Embedder, tokens: TokenCounter) -> None:
+    def __init__(self, db: Database, embedder: Embedder, tokens: TokenCounter, min_score: float | None = None) -> None:
         self._db = db
         self._embedder = embedder
         self._tokens = tokens
+        # The search floor when a call doesn't give one (MemoryConfig.search_min_score).
+        self._min_score = MIN_SCORE if min_score is None else min_score
 
     # --- write ----------------------------------------------------------------
 
@@ -419,7 +422,7 @@ class ShortTermMemory:
         query: str,
         session_id: str | None = None,
         limit: int = 5,
-        min_score: float = MIN_SCORE,
+        min_score: float | None = None,
         mode: str = SEARCH_MODE,
         exclude_session_id: str | None = None,
     ) -> list[SearchResult]:
@@ -447,8 +450,9 @@ class ShortTermMemory:
             session_id: Search only this conversation; None searches all of this user's.
             limit: The most hits to return, e.g. 5.
             min_score: The similarity floor, 0 to 1 ((1 + cosine) / 2): a message
-                is kept if its whole or its best chunk clears it, e.g. 0.6
-                (MIN_SCORE; 0.5 is cosine 0, so it keeps almost everything).
+                is kept if its whole or its best chunk clears it, e.g. 0.6;
+                None uses this memory's (MemoryConfig.search_min_score). 0.5 is
+                cosine 0, so it keeps almost everything.
             mode: How to combine the two scores, one of SEARCH_MODES, e.g. "rrf".
             exclude_session_id: Leave out this conversation, e.g. the current
                 one when looking in the others; None leaves nothing out.
@@ -469,12 +473,13 @@ class ShortTermMemory:
             # Extra candidates: several chunks can belong to one message, and
             # other users' and sessions' messages are filtered out afterwards.
             candidates=limit * 12,
-            query_embedding=self._embedder.embed(query),
+            query_embedding=embed_query(self._embedder, query),
             user_id=user_id,
             session_id=session_id,
             exclude_session_id=exclude_session_id,
         )
-        scored = rank_candidates(candidates, mode, min_score)[:limit]
+        floor = self._min_score if min_score is None else min_score
+        scored = rank_candidates(candidates, mode, floor)[:limit]
         if not scored:
             return []
         rows = self._db.run(cypher.GET_HITS_WITH_NEIGHBOURS, ids=[message_id for message_id, _ in scored])

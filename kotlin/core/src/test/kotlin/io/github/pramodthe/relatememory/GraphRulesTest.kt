@@ -1,6 +1,7 @@
 package io.github.pramodthe.relatememory
 
 import io.github.pramodthe.relatememory.generated.ResolutionCypher
+import io.github.pramodthe.relatememory.memory.DuplicatePair
 import io.github.pramodthe.relatememory.memory.EntityMatch
 import io.github.pramodthe.relatememory.memory.MemoryClient
 import kotlinx.coroutines.runBlocking
@@ -189,5 +190,44 @@ CREATE (:User {id: ${'$'}o})-[:HAS_CONVERSATION]->(:Conversation {id: randomUUID
         client.db.run(ResolutionCypher.MERGE_ENTITIES, "old_id" to ids["the granvia"], "keep_id" to ids["hotel granvia"])
         val quotes = client.db.run("MATCH (:Message {id: 'rv-m2'})-[s:STATES]->(:Fact {id: 'rv-fa'}) RETURN s.evidence AS e")
         assertEquals(listOf("Anna loved the granvia"), quotes.map { it["e"] })
+    }
+
+    private fun MemoryClient.brotherFlagged(): DuplicatePair {
+        giveAnnaTheAliasSister()
+        addPerson("brother", "brother", "SIBLING_OF")
+        longTerm.resolver.resolveDuplicates(u, symmetric = setOf("SIBLING_OF"))
+        return longTerm.resolver.pending(u).first { setOf(it.aName, it.bName) == setOf("brother", "Anna") }
+    }
+
+    @Test
+    fun pendingPairsAreListedWithFactsToTellThemApart() = withClient { client ->
+        val pair = client.brotherFlagged()
+        assertEquals("PERSON", pair.type)
+        assertTrue("Anna RECOMMENDED Hotel Granvia" in pair.aFacts + pair.bFacts)
+        assertTrue(client.longTerm.resolver.pending(other).isEmpty())
+    }
+
+    @Test
+    fun differentIsRememberedAndNeverMergedOrFlaggedAgain() = withClient { client ->
+        val pair = client.brotherFlagged()
+        assertEquals("different", client.longTerm.resolver.settle(u, pair.aId, pair.bId, same = false)?.action)
+        assertTrue(client.longTerm.resolver.pending(u).none { setOf(it.aName, it.bName) == setOf("brother", "Anna") })
+        client.db.run("MATCH (e:Entity {user_id: \$u, key: 'anna'}) SET e.alias_keys = ['sister', 'brother']", "u" to u)
+        val found = client.longTerm.resolver.resolveDuplicates(u, symmetric = setOf("SIBLING_OF"))
+        assertTrue(found.none { setOf(it.kept, it.other) == setOf("brother", "Anna") }, found.toString())
+    }
+
+    @Test
+    fun sameMergesIntoTheRealName() = withClient { client ->
+        val pair = client.brotherFlagged()
+        val match = client.longTerm.resolver.settle(u, pair.aId, pair.bId, same = true)!!
+        assertEquals(Triple("merged", "Anna", "brother"), Triple(match.action, match.kept, match.other))
+        assertNull(client.longTerm.resolver.settle(u, pair.aId, pair.bId, same = true)) // already merged
+    }
+
+    @Test
+    fun settleRefusesAnotherUsersEntities() = withClient { client ->
+        val ids = client.entityIds()
+        assertNull(client.longTerm.resolver.settle(other, ids.getValue("anna"), ids.getValue("sister"), same = true))
     }
 }

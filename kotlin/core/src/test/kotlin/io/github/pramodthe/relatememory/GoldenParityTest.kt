@@ -23,6 +23,7 @@ import io.github.pramodthe.relatememory.memory.EntityMatch
 import io.github.pramodthe.relatememory.memory.containsWords
 import io.github.pramodthe.relatememory.memory.judgeAlias
 import io.github.pramodthe.relatememory.memory.judgeRole
+import io.github.pramodthe.relatememory.memory.keepOnSame
 import io.github.pramodthe.relatememory.memory.searchWords
 import io.github.pramodthe.relatememory.memory.decide
 import io.github.pramodthe.relatememory.memory.formatCall
@@ -272,6 +273,9 @@ class GoldenParityTest {
         fun matches(ms: List<EntityMatch>) = ms.map { listOf(it.action, it.kept, it.other, it.shared) }
         cases("judge_role").forEach { (row, expected) ->
             assertEquals(plain(expected), matches(judgeRole(plain(row) as Map<String, Any?>)))
+        }
+        cases("keep_on_same").forEach { (a, b, expected) ->
+            assertEquals(expected.jsonPrimitive.booleanOrNull, keepOnSame(a.str()!!, b.str()!!), "${a.str()} / ${b.str()}")
         }
         cases("judge_alias").forEach { (row, expected) ->
             assertEquals(plain(expected), judgeAlias(plain(row) as Map<String, Any?>)?.let { matches(listOf(it))[0] })

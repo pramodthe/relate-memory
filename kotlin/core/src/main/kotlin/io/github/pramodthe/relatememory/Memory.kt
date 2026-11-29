@@ -7,6 +7,8 @@ import io.github.pramodthe.relatememory.agent.ToolCall
 import io.github.pramodthe.relatememory.agent.recordTurn
 import io.github.pramodthe.relatememory.ingestion.MemoryUpdate
 import io.github.pramodthe.relatememory.ingestion.MemoryWriter
+import io.github.pramodthe.relatememory.memory.DuplicatePair
+import io.github.pramodthe.relatememory.memory.EntityMatch
 import io.github.pramodthe.relatememory.memory.EntitySearchResult
 import io.github.pramodthe.relatememory.memory.KnowledgeGraph
 import io.github.pramodthe.relatememory.memory.knowledgeGraph
@@ -237,6 +239,29 @@ class Memory private constructor(
     ): KnowledgeGraph = withContext(dispatcher) {
         knowledgeGraph(client.db, userId, includeEnded, includePreferences, includeMessages, limit, includeTraces)
     }
+
+    /**
+     * Return the "maybe the same" pairs waiting for the user's answer.
+     *
+     * Memory merges two entities on its own only when the evidence is clear.
+     * When it isn't ("sister" next to two named sisters, or "my brother" next
+     * to Anna) it flags the pair: show these to the user and pass the answer to
+     * [settleDuplicate].
+     *
+     * @return The pairs, oldest first, each with a few current facts of both. Empty if none.
+     */
+    suspend fun duplicates(userId: String): List<DuplicatePair> =
+        withContext(dispatcher) { client.longTerm.resolver.pending(userId) }
+
+    /**
+     * Answer a "maybe the same" pair: merge the two ([same] = true), or keep them
+     * apart for good. Different is remembered: no automatic rule merges or flags
+     * the pair again (only the user saying so explicitly still can).
+     *
+     * @return What was done ("merged" with the kept name, or "different"); null if the pair no longer exists.
+     */
+    suspend fun settleDuplicate(userId: String, pair: DuplicatePair, same: Boolean): EntityMatch? =
+        withContext(dispatcher) { client.longTerm.resolver.settle(userId, pair.aId, pair.bId, same) }
 
     /** Return one conversation's messages in order (empty if it doesn't exist). */
     suspend fun conversation(userId: String, sessionId: String): List<Message> =

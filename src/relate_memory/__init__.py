@@ -24,7 +24,8 @@ from relate_memory.agent import TOOL_SPECS, Agent, MemoryTools, ToolCall, Turn, 
 from relate_memory.config import LLMSettings, MemoryConfig
 from relate_memory.ingestion import MemoryUpdate, MemoryWriter
 from relate_memory.memory import (
-    EntitySearchResult, Message, MemoryClient, Preference, Relation, SearchResult, new_session_id,
+    DuplicatePair, EntityMatch, EntitySearchResult, Message, MemoryClient, Preference, Relation, SearchResult,
+    new_session_id,
 )
 from relate_memory.memory.analytics import Community, GraphAnalysis, RankedEntity, SimilarPair
 from relate_memory.memory_api import AddResult, Memory, SearchResults
@@ -43,4 +44,5 @@ __all__ = [
     "MemoryClient", "MemoryWriter", "MemoryUpdate", "Agent", "Turn", "MemoryTools", "ToolCall", "TOOL_SPECS",
     "record_turn", "Message", "SearchResult", "EntitySearchResult", "Relation", "Preference",
     "Ontology", "load_ontology", "new_session_id", "GraphAnalysis", "RankedEntity", "Community", "SimilarPair",
+    "DuplicatePair", "EntityMatch",
 ]

@@ -32,10 +32,16 @@ class MemoryConfig:
         value_facts: Also store times, dates, amounts and counts as facts
             ("meeting SCHEDULED_AT 2024-03-22 16:30"). Experimental, off by
             default: on our tests it did not beat memory without it.
+        search_min_score: How similar a message must be to come back from
+            search, 0 to 1 ((1 + cosine) / 2), e.g. 0.6. Each embedding model
+            uses the scale differently: 0.6 was measured for
+            all-MiniLM-L6-v2 (every answer kept, most unrelated questions
+            finding nothing); measure again for another model.
     """
 
     database_path: str = "memory.rl"
     value_facts: bool = False
+    search_min_score: float = 0.6
 
     def __post_init__(self) -> None:
         # One rule for every path: "~" is the home folder, relative paths are
@@ -58,6 +64,7 @@ class MemoryConfig:
         return cls(
             database_path=str(database_path or os.getenv("RELATE_DATABASE") or "memory.rl"),
             value_facts=os.getenv("VALUE_FACTS", "false").lower() == "true",
+            search_min_score=float(os.getenv("SEARCH_MIN_SCORE") or 0.6),
         )
 
 

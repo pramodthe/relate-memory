@@ -132,7 +132,7 @@ class ReasoningMemory(private val db: Database, private val embedder: Embedder) 
         startedAt: OffsetDateTime,
         messageId: String? = null,
     ): String {
-        val embedding = embedder.embed(task)
+        val embedding = embedder.embedQuery(task)
         val stepMaps = steps.map { step ->
             mapOf(
                 "step_number" to step.stepNumber,
@@ -189,7 +189,7 @@ class ReasoningMemory(private val db: Database, private val embedder: Embedder) 
         minScore: Double = 0.8,
         successOnly: Boolean = true,
     ): List<Trace> {
-        val embedding = embedder.embed(task)
+        val embedding = embedder.embedQuery(task)
         return db.run(
             Cypher.SIMILAR_TRACES,
             "candidates" to limit * 10, "task_embedding" to embedding, "user_id" to userId,
@@ -218,7 +218,7 @@ class ReasoningMemory(private val db: Database, private val embedder: Embedder) 
         limit: Int = 2,
         minScore: Double = 0.8,
     ): List<PastTask> {
-        val embedding = embedder.embed(task)
+        val embedding = embedder.embedQuery(task)
         val rows = db.run(
             Cypher.PAST_TASKS,
             "candidates" to limit * 10, "task_embedding" to embedding, "user_id" to userId,

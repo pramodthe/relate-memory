@@ -60,7 +60,7 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 // second JVM, checks desktop paths), the desktop exit helper, the live test.
 val copyCoreTests = tasks.register<Sync>("copyCoreTests") {
     from(rootProject.file("core/src/test/kotlin")) {
-        exclude("**/StorageTest.kt", "**/ExitWithoutClose.kt", "**/LiveQuickstartTest.kt")
+        exclude("**/StorageTest.kt", "**/ExitWithoutClose.kt", "**/LiveQuickstartTest.kt", "**/SentencePieceGemmaTest.kt")
     }
     into(coreTests)
 }

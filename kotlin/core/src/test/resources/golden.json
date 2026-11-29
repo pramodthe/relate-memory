@@ -1112,6 +1112,38 @@
    ]
   ]
  ],
+ "keep_on_same": [
+  [
+   "sister",
+   "Anna",
+   false
+  ],
+  [
+   "Anna",
+   "sister",
+   true
+  ],
+  [
+   "Granvia",
+   "Hotel Granvia",
+   false
+  ],
+  [
+   "Hotel Granvia",
+   "Granvia",
+   true
+  ],
+  [
+   "mom",
+   "dad",
+   true
+  ],
+  [
+   "Bob",
+   "Robert",
+   true
+  ]
+ ],
  "judge_alias": [
   [
    {

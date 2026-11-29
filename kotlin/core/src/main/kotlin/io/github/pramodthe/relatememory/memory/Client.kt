@@ -35,7 +35,7 @@ class MemoryClient private constructor(
     val tokens: TokenCounter,
     val db: Database,
 ) : AutoCloseable {
-    val shortTerm = ShortTermMemory(db, embedder, tokens)
+    val shortTerm = ShortTermMemory(db, embedder, tokens, config.searchMinScore)
     val longTerm = LongTermMemory(db, embedder)
     val reasoning = ReasoningMemory(db, embedder)
 

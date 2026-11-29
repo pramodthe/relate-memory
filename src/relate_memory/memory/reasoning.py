@@ -31,6 +31,7 @@ from datetime import datetime
 from typing import Any
 
 from relate_memory.graph import Database
+from relate_memory.providers.embeddings import embed_query
 from relate_memory.text import Embedder
 
 from . import reasoning_cypher as cypher
@@ -168,7 +169,7 @@ class ReasoningMemory:
         rows = self._db.run(
             cypher.RECORD_TRACE,
             user_id=user_id, session_id=session_id, task=task, outcome=outcome, success=success,
-            task_embedding=self._embedder.embed(task), started_at=started_at, message_id=message_id,
+            task_embedding=embed_query(self._embedder, task), started_at=started_at, message_id=message_id,
             steps=[
                 {
                     "step_number": step.step_number,
@@ -254,7 +255,7 @@ class ReasoningMemory:
         """
         rows = self._db.run(
             cypher.SIMILAR_TRACES,
-            candidates=limit * 10, task_embedding=self._embedder.embed(task),
+            candidates=limit * 10, task_embedding=embed_query(self._embedder, task),
             user_id=user_id, min_score=min_score, success_only=success_only, limit=limit,
         )
         return [_to_trace(r) for r in rows]
@@ -294,7 +295,7 @@ class ReasoningMemory:
         """
         rows = self._db.run(
             cypher.PAST_TASKS,
-            candidates=limit * 10, task_embedding=self._embedder.embed(task),
+            candidates=limit * 10, task_embedding=embed_query(self._embedder, task),
             user_id=user_id, min_score=min_score, exclude_session_id=exclude_session_id, limit=limit,
         )
         return [

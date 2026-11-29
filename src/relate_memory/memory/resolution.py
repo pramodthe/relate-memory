@@ -36,6 +36,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from relate_memory.graph import Database
@@ -48,10 +49,35 @@ from . import resolution_cypher as cypher
 class EntityMatch:
     """Two entities that seem to be the same thing."""
 
-    action: str  # "merged" (now one node) or "flagged" (SAME_AS pending, both kept)
-    kept: str  # for "merged", the name that remains; for "flagged", one of the two
+    action: str  # "merged" (now one node), "flagged" (SAME_AS pending, both kept) or "different" (the user said so)
+    kept: str  # for "merged", the name that remains; otherwise one of the two
     other: str  # for "merged", the name now pointing -[:MERGED_INTO]-> kept
     shared: list[str]  # the evidence: neighbours both entities had
+
+
+@dataclass
+class DuplicatePair:
+    """Two entities memory thinks may be one thing, waiting for the user's answer.
+
+    Attributes:
+        a_id, a_name, b_id, b_name: The two entities, e.g. "sister" and "Anna".
+        type: Their type, e.g. "PERSON".
+        shared: Why they were flagged: shared neighbours, or the relation both
+            have with the user, e.g. ["SIBLING_OF user"].
+        a_facts, b_facts: Up to 3 current facts of each, to tell them apart,
+            e.g. ["Anna RECOMMENDED Hotel Granvia"].
+        flagged_at: When the pair was flagged.
+    """
+
+    a_id: str
+    a_name: str
+    b_id: str
+    b_name: str
+    type: str
+    shared: list[str]
+    a_facts: list[str]
+    b_facts: list[str]
+    flagged_at: datetime | None = None
 
 # Leading words that don't change what a name refers to: "the Granvia" = "Granvia".
 DETERMINERS = {"the", "a", "an"}
@@ -151,6 +177,25 @@ def keep_first(a: str, b: str) -> bool:
     return len(name_words(a)) >= len(name_words(b))
 
 
+def keep_on_same(a: str, b: str) -> bool:
+    """When the user says two entities are the same, which one survives?
+
+    A real name over a role word ("Anna" over "sister": a role word has no
+    capital), else the more specific name (keep_first).
+
+    Args:
+        a: One entity name, e.g. "sister".
+        b: The other, e.g. "Anna".
+
+    Returns:
+        True to keep a (and merge b into it), False to keep b.
+    """
+    a_role, b_role = a == a.lower(), b == b.lower()
+    if a_role != b_role:
+        return b_role
+    return keep_first(a, b)
+
+
 def judge(candidate: dict[str, Any]) -> EntityMatch | None:
     """Turn one candidate pair from the graph into a decision.
 
@@ -230,6 +275,48 @@ class EntityResolver:
 
     def __init__(self, db: Database) -> None:
         self._db = db
+
+    def pending(self, user_id: str) -> list[DuplicatePair]:
+        """Return the "maybe the same" pairs waiting for the user's answer.
+
+        Args:
+            user_id: Whose entities, e.g. "alice".
+
+        Returns:
+            The pairs, oldest first, each with a few facts of both. Empty if
+            none are waiting.
+        """
+        return [DuplicatePair(**row) for row in self._db.run(cypher.PENDING_DUPLICATES, user_id=user_id)]
+
+    def settle(self, user_id: str, a_id: str, b_id: str, same: bool) -> EntityMatch | None:
+        """Answer a "maybe the same" question: merge the two, or keep them apart for good.
+
+        Same merges them (a real name is kept over a role word, else the more
+        specific name; the other becomes its alias). Different is remembered,
+        so no automatic rule merges or flags the pair again; only the user
+        saying so explicitly ("Bob is Robert") can still merge them. Works on
+        any two of the user's entities, flagged or not.
+
+        Args:
+            user_id: Whose entities, e.g. "alice".
+            a_id: One entity's id, e.g. DuplicatePair.a_id.
+            b_id: The other's.
+            same: True if they are one thing, False if two.
+
+        Returns:
+            "merged" (with the kept name) or "different". None if either
+            entity isn't this user's, is merged away already, or both are one.
+        """
+        rows = self._db.run(cypher.GET_PAIR, user_id=user_id, a_id=a_id, b_id=b_id)
+        if not rows:
+            return None
+        a, b = rows[0]["a_name"], rows[0]["b_name"]
+        if not same:
+            self._db.run(cypher.MARK_DIFFERENT, user_id=user_id, a_id=a_id, b_id=b_id)
+            return EntityMatch("different", a, b, ["the user said so"])
+        keep_a = keep_on_same(a, b)
+        self._db.run(cypher.MERGE_ENTITIES, keep_id=a_id if keep_a else b_id, old_id=b_id if keep_a else a_id)
+        return EntityMatch("merged", a if keep_a else b, b if keep_a else a, ["the user said so"])
 
     def resolve_duplicates(
         self, user_id: str, dry_run: bool = False, symmetric: Iterable[str] = ()

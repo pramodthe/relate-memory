@@ -369,3 +369,45 @@ def test_mentions_count_as_leading_to_an_answer_found_in_those_messages() -> Non
         assert "Hotel Granvia" in call.touched
         mark_useful([call], "Which hotel did my sister recommend?", "Your sister Anna recommended Hotel Granvia.")
         assert call.useful
+
+
+class TwoModes(HashEmbedder):
+    """An embedder with a question mode (like EmbeddingGemma's prompts), recording what it was asked."""
+
+    name = "test:two-modes"
+    separate_queries = True
+
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+        self.documents: list[str] = []
+
+    def embed_query(self, text: str) -> list[float]:
+        self.queries.append(text)
+        return HashEmbedder.embed(self, text)
+
+    def embed_many(self, texts: list[str]) -> list[list[float]]:
+        self.documents += list(texts)
+        return [HashEmbedder.embed(self, t) for t in texts]
+
+    def embed(self, text: str) -> list[float]:
+        return self.embed_many([text])[0]
+
+
+def test_questions_use_the_embedders_question_mode(llm: ScriptedLLM) -> None:
+    embedder = TwoModes()
+    with Memory(":memory:", llm=llm, embedder=embedder) as m:
+        question = m.add("I live in Tokyo.", user_id="alice", session_id="s1", extract=False).messages[0]
+        m.search("where do I live in Tokyo", user_id="alice")
+        m.search("where do I live in Tokyo", user_id="alice")  # cached: asked once
+        m.record_turn("alice", "s1", question, "Noted.", [])
+    assert embedder.queries == ["where do I live in Tokyo", "I live in Tokyo."]  # the search, then the trace's task
+    assert "where do I live in Tokyo" not in embedder.documents
+    assert "I live in Tokyo." in embedder.documents  # the message itself, stored
+
+
+def test_the_search_floor_is_a_memory_setting(llm: ScriptedLLM) -> None:
+    from relate_memory import MemoryConfig
+    for floor, expect_hits in [(0.6, True), (0.99, False)]:
+        with Memory(config=MemoryConfig(":memory:", search_min_score=floor), llm=llm, embedder=HashEmbedder()) as m:
+            m.add("I live in Tokyo near the station.", user_id="alice", session_id="s1", extract=False)
+            assert bool(m.search("Tokyo station", user_id="alice").messages) == expect_hits

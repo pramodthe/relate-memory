@@ -34,12 +34,12 @@ from .preferences import Preference, PreferenceChange, PreferenceMemory
 from .reasoning import (
     AnswerFeedback, PastTask, ReasoningMemory, StepRecord, ToolCallRecord, ToolStats, Trace, format_call, past_tasks_block,
 )
-from .resolution import EntityMatch, EntityResolver
+from .resolution import DuplicatePair, EntityMatch, EntityResolver
 
 __all__ = [
     "MemoryClient", "ShortTermMemory", "LongTermMemory",
     "EntityMemory", "EntityResolver", "PreferenceMemory",
-    "Message", "SearchResult", "ConversationInfo", "ConversationSummary", "new_session_id", "Entity", "Relation", "EndedFact", "ValueFact", "EntitySearchResult", "EntityMatch",
+    "Message", "SearchResult", "ConversationInfo", "ConversationSummary", "new_session_id", "Entity", "Relation", "EndedFact", "ValueFact", "EntitySearchResult", "EntityMatch", "DuplicatePair",
     "Preference", "PreferenceChange", "normalize_relation_type", "out_of_date_note",
     "AnswerFeedback", "PastTask", "ReasoningMemory", "StepRecord", "ToolCallRecord", "ToolStats", "Trace", "format_call",
     "past_tasks_block",

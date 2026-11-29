@@ -83,7 +83,7 @@ class MemoryClient:
         try:
             check_embedder(self.db, self.embedder.name, dimensions)
             setup_schema(self.db, dimensions)
-            self.short_term = ShortTermMemory(self.db, self.embedder, self.tokens)
+            self.short_term = ShortTermMemory(self.db, self.embedder, self.tokens, min_score=self.config.search_min_score)
             # Messages saved before messages had chunks get them now (search needs them).
             self.short_term.add_missing_chunks()
             self.long_term = LongTermMemory(self.db, self.embedder)

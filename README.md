@@ -106,6 +106,11 @@ Without code changes, `Memory.from_env()` reads `OPENAI_API_KEY`,
 stays tied to the embedder it was made with (it refuses another one, since
 vectors from two models can't be compared).
 
+A model that embeds questions differently from stored texts (EmbeddingGemma:
+`LocalEmbedder("google/embeddinggemma-300m")`) gets its query and document
+prompts automatically. The search floor, `MemoryConfig(search_min_score=0.6)`,
+was measured for all-MiniLM-L6-v2: another model may need its own.
+
 ### Use it in your agent
 
 Two ways, both shown in `examples/own_agent.py` and [docs/agent-guide.md](docs/agent-guide.md):
@@ -137,6 +142,7 @@ Or use the ready-made agent: `memory.agent("alice").handle_turn("chat-1", "Hi!")
 | `agent(user_id)` | the ready-made chat agent |
 | `analyze(user_id)` | graph analytics: most important entities (PageRank) and topics (Louvain) |
 | `similar_entities(user_id)` | entities in similar places in the graph (FastRP + kNN): possible duplicates to check |
+| `duplicates(user_id)`, `settle_duplicate(user_id, pair, same)` | the "maybe the same" pairs memory wasn't sure about, and the user's answer: same merges them, different keeps them apart for good |
 | `delete_session(user_id, session_id)`, `forget(user_id)`, `close()` | delete and close |
 
 Lower-level building blocks (`MemoryClient`, `MemoryWriter`, `MemoryTools`,

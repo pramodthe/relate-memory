@@ -26,7 +26,7 @@ from relate_memory.memory.conversations import SEARCH_MODES, rank_candidates
 from relate_memory.memory.preferences import _numbers, preferences_block
 from relate_memory.memory.reasoning import _shorten
 from relate_memory.memory.entities import search_words
-from relate_memory.memory.resolution import contains_words, decide, judge_alias, judge_role, name_words
+from relate_memory.memory.resolution import contains_words, decide, judge_alias, judge_role, keep_on_same, name_words
 from relate_memory.ontology import load_ontology
 from relate_memory.providers import ApproxTokenCounter
 from relate_memory.text import has_word, split_into_chunks, words
@@ -215,6 +215,10 @@ def main() -> None:
         {"role": "brother", "relation": "SIBLING_OF", "named": [named("Anna")]},
         {"role": "mom", "relation": "PARENT_OF", "named": [named("Linda"), named("Rosa", flagged=True)]},
         {"role": "sister", "relation": "SIBLING_OF", "named": [named("Anna", aliased=True), named("Eva", aliased=True)]},
+    ]]
+    golden["keep_on_same"] = [[a, b, keep_on_same(a, b)] for a, b in [
+        ("sister", "Anna"), ("Anna", "sister"), ("Granvia", "Hotel Granvia"), ("Hotel Granvia", "Granvia"),
+        ("mom", "dad"), ("Bob", "Robert"),
     ]]
     golden["judge_alias"] = [[row, (lambda m: m and [m.action, m.kept, m.other, m.shared])(judge_alias(row))] for row in [
         {"alias": "Bob", "name": "Robert", "by_user": True, "flagged": False},

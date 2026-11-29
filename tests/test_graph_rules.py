@@ -176,3 +176,57 @@ def test_merging_keeps_the_quote_of_each_message(client: MemoryClient) -> None:
     client.db.run(rc.MERGE_ENTITIES, old_id=ids["the granvia"], keep_id=ids["hotel granvia"])
     quotes = client.db.run("MATCH (:Message {id: 'rv-m2'})-[s:STATES]->(:Fact {id: 'rv-fa'}) RETURN s.evidence AS e")
     assert [r["e"] for r in quotes] == ["Anna loved the granvia"]
+
+
+def _brother_flagged(client: MemoryClient):
+    """'brother' (SIBLING_OF the user) flagged as maybe Anna, who has the alias 'sister'."""
+    client.db.run("MATCH (e:Entity {user_id: $u, key: 'anna'}) SET e.aliases = ['sister'], e.alias_keys = ['sister']", u=U)
+    _add_person(client, "brother", "brother", "SIBLING_OF")
+    client.long_term.resolver.resolve_duplicates(U, symmetric={"SIBLING_OF"})
+    return next(p for p in client.long_term.resolver.pending(U) if {p.a_name, p.b_name} == {"brother", "Anna"})
+
+
+def test_pending_pairs_are_listed_with_facts_to_tell_them_apart(client: MemoryClient) -> None:
+    pair = _brother_flagged(client)
+    facts = pair.a_facts + pair.b_facts
+    assert pair.type == "PERSON" and "Anna RECOMMENDED Hotel Granvia" in facts
+    assert client.long_term.resolver.pending(OTHER) == []
+
+
+def test_different_is_remembered_and_never_merged_or_flagged_again(client: MemoryClient) -> None:
+    pair = _brother_flagged(client)
+    assert client.long_term.resolver.settle(U, pair.a_id, pair.b_id, same=False).action == "different"
+    assert all({p.a_name, p.b_name} != {"brother", "Anna"} for p in client.long_term.resolver.pending(U))
+    # Even with the evidence the role-word rule would merge on, the pair stays apart.
+    client.db.run("MATCH (e:Entity {user_id: $u, key: 'anna'}) SET e.alias_keys = ['sister', 'brother']", u=U)
+    found = client.long_term.resolver.resolve_duplicates(U, symmetric={"SIBLING_OF"})
+    assert not any({m.kept, m.other} == {"brother", "Anna"} for m in found)
+
+
+def test_same_merges_into_the_real_name(client: MemoryClient) -> None:
+    pair = _brother_flagged(client)
+    match = client.long_term.resolver.settle(U, pair.a_id, pair.b_id, same=True)
+    assert (match.action, match.kept, match.other) == ("merged", "Anna", "brother")
+    aliases = client.db.run("MATCH (e:Entity {user_id: $u, key: 'anna'}) RETURN e.aliases AS a", u=U)[0]["a"]
+    assert "brother" in aliases
+    assert client.long_term.resolver.settle(U, pair.a_id, pair.b_id, same=True) is None  # already merged
+
+
+def test_different_also_stops_a_clear_name_merge(client: MemoryClient) -> None:
+    # "the granvia" / "Hotel Granvia" would be merged once they share 2 neighbours: the user's "different" stops it.
+    ids = {r["k"]: r["id"] for r in client.db.run("MATCH (e:Entity {user_id: $u}) RETURN e.key AS k, e.id AS id", u=U)}
+    client.long_term.resolver.settle(U, ids["the granvia"], ids["hotel granvia"], same=False)
+    client.db.run("""
+        MATCH (a:Entity {user_id: $u, key: 'hotel granvia'}), (b:Entity {user_id: $u, key: 'the granvia'}),
+              (n1:Entity {user_id: $u, key: 'lily'}), (n2:Entity {user_id: $u, key: 'mom'})
+        CREATE (a)-[:SUBJECT_OF]->(:Fact {id: randomUUID(), user_id: $u, type: 'NEAR'})-[:OBJECT]->(n1)
+        CREATE (b)-[:SUBJECT_OF]->(:Fact {id: randomUUID(), user_id: $u, type: 'NEAR'})-[:OBJECT]->(n1)
+        CREATE (a)-[:SUBJECT_OF]->(:Fact {id: randomUUID(), user_id: $u, type: 'NEAR'})-[:OBJECT]->(n2)
+        CREATE (b)-[:SUBJECT_OF]->(:Fact {id: randomUUID(), user_id: $u, type: 'NEAR'})-[:OBJECT]->(n2)""", u=U)
+    found = client.long_term.resolver.resolve_duplicates(U)
+    assert not any("granvia" in m.other.lower() for m in found if m.action == "merged")
+
+
+def test_settle_refuses_another_users_entities(client: MemoryClient) -> None:
+    ids = {r["k"]: r["id"] for r in client.db.run("MATCH (e:Entity {user_id: $u}) RETURN e.key AS k, e.id AS id", u=U)}
+    assert client.long_term.resolver.settle(OTHER, ids["anna"], ids["sister"], same=True) is None

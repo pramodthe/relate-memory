@@ -12,6 +12,12 @@ Two ready-made embedders, or bring your own (anything with `name`,
 A memory file is tied to the embedder that made its vectors: vectors from
 two models can't be compared, so MemoryClient refuses to open a file with a
 different embedder (see `name`).
+
+Questions and stored texts: some models embed a question differently from
+the texts it should find (EmbeddingGemma: "task: search result | query:
+..."). Such an embedder sets `separate_queries = True` and has
+`embed_query(text)`; memory uses it for what it searches with (a question,
+a task to find similar past tasks). Others embed everything the same way.
 """
 
 from __future__ import annotations
@@ -30,6 +36,9 @@ class Embedder(Protocol):
         name: Identifies the model, e.g. "local:sentence-transformers/all-MiniLM-L6-v2";
             stored in the memory file, so a file is never mixed with another model.
         dimensions: How many numbers each vector has, e.g. 384.
+
+    Optional: `separate_queries = True` with an `embed_query(text)` method,
+    for a model that embeds questions differently from stored texts.
     """
 
     name: str
@@ -40,6 +49,25 @@ class Embedder(Protocol):
     def embed(self, text: str) -> list[float]: ...
 
     def embed_many(self, texts: list[str]) -> list[list[float]]: ...
+
+
+def embed_query(embedder: Embedder, text: str) -> list[float]:
+    """Return the vector of a question or search text.
+
+    Uses the embedder's own question mode when it has one (`separate_queries`
+    and `embed_query`, e.g. EmbeddingGemma's "query" prompt), else embeds it
+    like any text.
+
+    Args:
+        embedder: Any embedder.
+        text: What to search with, e.g. "Which hotel did my sister recommend?".
+
+    Returns:
+        The vector, scaled to length 1.
+    """
+    if getattr(embedder, "separate_queries", False):
+        return embedder.embed_query(text)  # type: ignore[attr-defined]
+    return embedder.embed(text)
 
 
 class CachingEmbedder:
@@ -66,8 +94,9 @@ class CachingEmbedder:
         """
         self.inner = inner
         self.name = inner.name
+        self.separate_queries = bool(getattr(inner, "separate_queries", False))
         self._max = max_entries
-        self._cache: OrderedDict[str, list[float]] = OrderedDict()
+        self._cache: OrderedDict[str | tuple[str, str], list[float]] = OrderedDict()
         self._lock = threading.Lock()
 
     @property
@@ -78,6 +107,22 @@ class CachingEmbedder:
     def embed(self, text: str) -> list[float]:
         """Return the vector of one text."""
         return self.embed_many([text])[0]
+
+    def embed_query(self, text: str) -> list[float]:
+        """Return the vector of a question (the inner embedder's question mode, if it has one)."""
+        if not self.separate_queries:
+            return self.embed(text)
+        key = ("query", text)  # questions are cached apart from the same text stored
+        with self._lock:
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                return self._cache[key]
+        vector = embed_query(self.inner, text)
+        with self._lock:
+            self._cache[key] = vector
+            while len(self._cache) > self._max:
+                self._cache.popitem(last=False)
+        return vector
 
     def embed_many(self, texts: list[str]) -> list[list[float]]:
         """Return the vectors of `texts`, asking the inner embedder only for new ones.
@@ -196,6 +241,12 @@ class LocalEmbedder:
         self.model_name = model_name
         self.name = f"local:{model_name}"
         self._model = SentenceTransformer(model_name)
+        # Models trained with prompts (EmbeddingGemma: "query" and "document")
+        # get them; others (all-MiniLM-L6-v2) have none and work as before.
+        prompts = getattr(self._model, "prompts", None) or {}
+        self._query_prompt = "query" if "query" in prompts else None
+        self._document_prompt = "document" if "document" in prompts else None
+        self.separate_queries = self._query_prompt is not None
 
     @property
     def dimensions(self) -> int:
@@ -208,13 +259,17 @@ class LocalEmbedder:
         """Return the vector of one text, scaled to length 1."""
         # normalize_embeddings=True scales every vector to length 1,
         # which is what cosine similarity expects.
-        return self._model.encode(text, normalize_embeddings=True).tolist()
+        return self.embed_many([text])[0]
+
+    def embed_query(self, text: str) -> list[float]:
+        """Return the vector of a question (with the model's "query" prompt, if it has one)."""
+        return self._model.encode(text, prompt_name=self._query_prompt, normalize_embeddings=True).tolist()
 
     def embed_many(self, texts: list[str]) -> list[list[float]]:
         """Return the vectors of several texts in one batch (much faster than one by one)."""
         if not texts:
             return []
-        return self._model.encode(texts, normalize_embeddings=True).tolist()
+        return self._model.encode(texts, prompt_name=self._document_prompt, normalize_embeddings=True).tolist()
 
 
 def _unit(vector: list[float]) -> list[float]:

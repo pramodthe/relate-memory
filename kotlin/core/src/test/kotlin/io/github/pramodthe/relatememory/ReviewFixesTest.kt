@@ -279,4 +279,37 @@ class ReviewFixesTest {
             assertTrue(call.useful)
         }
     }
+
+    /** An embedder with a question mode (like EmbeddingGemma's prompts), recording what it was asked. */
+    private class TwoModes : HashEmbedder("test:two-modes") {
+        val queries = mutableListOf<String>()
+        val documents = mutableListOf<String>()
+        override val separateQueries = true
+        override suspend fun embedQuery(text: String): List<Double> { queries += text; return vector(text) }
+        override suspend fun embedMany(texts: List<String>): List<List<Double>> { documents += texts; return texts.map(::vector) }
+    }
+
+    @Test
+    fun questionsUseTheEmbeddersQuestionMode() = runBlocking {
+        val embedder = TwoModes()
+        Memory.open(":memory:", llm = ScriptedLLM(), embedder = embedder, dispatcher = Dispatchers.Default).use { m ->
+            val question = m.add("I live in Tokyo.", userId = "alice", sessionId = "s1", extract = false).messages[0]
+            m.search("where do I live in Tokyo", userId = "alice")
+            m.search("where do I live in Tokyo", userId = "alice") // cached: asked once
+            m.recordTurn("alice", "s1", question, "Noted.", emptyList())
+        }
+        assertEquals(listOf("where do I live in Tokyo", "I live in Tokyo."), embedder.queries)
+        assertTrue("where do I live in Tokyo" !in embedder.documents && "I live in Tokyo." in embedder.documents)
+    }
+
+    @Test
+    fun theSearchFloorIsAMemorySetting() = runBlocking {
+        for ((floor, expectHits) in listOf(0.6 to true, 0.99 to false)) {
+            Memory.open(llm = ScriptedLLM(), embedder = HashEmbedder(), config = MemoryConfig(":memory:", searchMinScore = floor),
+                dispatcher = Dispatchers.Default).use { m ->
+                m.add("I live in Tokyo near the station.", userId = "alice", sessionId = "s1", extract = false)
+                assertEquals(expectHits, m.search("Tokyo station", userId = "alice").messages.isNotEmpty(), "floor $floor")
+            }
+        }
+    }
 }

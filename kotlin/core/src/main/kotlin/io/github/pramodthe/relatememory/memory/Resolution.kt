@@ -7,12 +7,45 @@ import io.github.pramodthe.relatememory.text.words
 /**
  * Two entities that seem to be the same thing.
  *
- * @property action "merged" (now one node) or "flagged" (SAME_AS pending, both kept).
- * @property kept For "merged", the name that remains; for "flagged", one of the two.
+ * @property action "merged" (now one node), "flagged" (SAME_AS pending, both kept)
+ *     or "different" (the user said they are two things).
+ * @property kept For "merged", the name that remains; otherwise one of the two.
  * @property other For "merged", the name now pointing -[:MERGED_INTO]-> kept.
  * @property shared The evidence: neighbours both entities had.
  */
 data class EntityMatch(val action: String, val kept: String, val other: String, val shared: List<String>)
+
+/**
+ * Two entities memory thinks may be one thing, waiting for the user's answer.
+ *
+ * @property shared Why they were flagged: shared neighbours, or the relation both
+ *     have with the user, e.g. ["SIBLING_OF user"].
+ * @property aFacts Up to 3 current facts of the first, to tell them apart,
+ *     e.g. ["Anna RECOMMENDED Hotel Granvia"]; [bFacts] the same for the second.
+ */
+data class DuplicatePair(
+    val aId: String,
+    val aName: String,
+    val bId: String,
+    val bName: String,
+    val type: String,
+    val shared: List<String>,
+    val aFacts: List<String>,
+    val bFacts: List<String>,
+    val flaggedAt: java.time.OffsetDateTime? = null,
+)
+
+/**
+ * When the user says two entities are the same, which one survives? A real
+ * name over a role word ("Anna" over "sister": a role word has no capital),
+ * else the more specific name.
+ *
+ * @return True to keep [a] (and merge [b] into it), false to keep [b].
+ */
+fun keepOnSame(a: String, b: String): Boolean {
+    val (aRole, bRole) = (a == a.lowercase()) to (b == b.lowercase())
+    return if (aRole != bRole) bRole else nameWords(a).size >= nameWords(b).size
+}
 
 // Leading words that don't change what a name refers to: "the Granvia" = "Granvia".
 private val DETERMINERS = setOf("the", "a", "an")
@@ -113,6 +146,43 @@ internal fun judgeAlias(row: Map<String, Any?>): EntityMatch? {
 
 /** Finds duplicate entities in the graph, merges the clear ones, flags the maybes. */
 class EntityResolver(private val db: Database) {
+    /** Return the "maybe the same" pairs waiting for the user's answer, oldest first; empty if none. */
+    @Suppress("UNCHECKED_CAST")
+    fun pending(userId: String): List<DuplicatePair> = db.run(Cypher.PENDING_DUPLICATES, "user_id" to userId).map {
+        DuplicatePair(
+            it["a_id"] as String, it["a_name"] as String, it["b_id"] as String, it["b_name"] as String,
+            it["type"] as String? ?: "OBJECT",
+            (it["shared"] as List<Any?>?).orEmpty().map(Any?::toString),
+            (it["a_facts"] as List<Any?>?).orEmpty().map(Any?::toString),
+            (it["b_facts"] as List<Any?>?).orEmpty().map(Any?::toString),
+            toDateTime(it["flagged_at"]),
+        )
+    }
+
+    /**
+     * Answer a "maybe the same" question: merge the two, or keep them apart for good.
+     *
+     * Same merges them (a real name is kept over a role word, else the more
+     * specific name; the other becomes its alias). Different is remembered, so
+     * no automatic rule merges or flags the pair again; only the user saying
+     * so explicitly ("Bob is Robert") can still merge them.
+     *
+     * @param same True if they are one thing, false if two.
+     * @return "merged" (with the kept name) or "different"; null if either entity
+     *     isn't this user's, is merged away already, or both are one.
+     */
+    fun settle(userId: String, aId: String, bId: String, same: Boolean): EntityMatch? {
+        val row = db.run(Cypher.GET_PAIR, "user_id" to userId, "a_id" to aId, "b_id" to bId).firstOrNull() ?: return null
+        val (a, b) = row["a_name"] as String to row["b_name"] as String
+        if (!same) {
+            db.run(Cypher.MARK_DIFFERENT, "user_id" to userId, "a_id" to aId, "b_id" to bId)
+            return EntityMatch("different", a, b, listOf("the user said so"))
+        }
+        val keepA = keepOnSame(a, b)
+        db.run(Cypher.MERGE_ENTITIES, "keep_id" to (if (keepA) aId else bId), "old_id" to (if (keepA) bId else aId))
+        return EntityMatch("merged", if (keepA) a else b, if (keepA) b else a, listOf("the user said so"))
+    }
+
     /**
      * Find one user's duplicate entities: merge the clear ones, flag the maybes.
      *

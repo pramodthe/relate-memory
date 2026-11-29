@@ -29,7 +29,7 @@ enum class SearchMode { MESSAGE, CHUNKS, MAX, MIX, RRF }
  * the user never talked about scored 0.49-0.68 (median 0.56). At 0.6 all
  * answers are kept and 84% of unrelated questions find nothing, instead of
  * almost none at 0.5 (cosine 0). Other embedders use the scale differently:
- * pass minScore to [ShortTermMemory.search] to tune it.
+ * set [io.github.pramodthe.relatememory.MemoryConfig.searchMinScore] for another model.
  */
 const val MIN_SCORE = 0.6
 
@@ -137,6 +137,8 @@ class ShortTermMemory(
     private val db: Database,
     private val embedder: Embedder,
     private val tokens: TokenCounter,
+    /** The search floor when a call doesn't give one ([io.github.pramodthe.relatememory.MemoryConfig.searchMinScore]). */
+    private val minScore: Double = MIN_SCORE,
 ) {
     /**
      * Append a message to the end of a user's conversation, creating it if new.
@@ -327,8 +329,9 @@ class ShortTermMemory(
      * @param query What to look for, e.g. "sister hotel".
      * @param sessionId Search only this conversation; null searches all of this user's.
      * @param limit The most hits to return, e.g. 5.
-     * @param minScore The similarity floor, 0 to 1 ((1 + cosine) / 2), e.g. 0.6
-     *     ([MIN_SCORE]; 0.5 is cosine 0, so it keeps almost everything).
+     * @param minScore The similarity floor, 0 to 1 ((1 + cosine) / 2), e.g. 0.6;
+     *     null uses this memory's (MemoryConfig.searchMinScore). 0.5 is cosine 0,
+     *     so it keeps almost everything.
      * @param excludeSessionId Leave out this conversation, e.g. the current one
      *     when looking in the others; null leaves nothing out.
      * @return The hits, best first. Empty if nothing clears [minScore].
@@ -338,11 +341,11 @@ class ShortTermMemory(
         query: String,
         sessionId: String? = null,
         limit: Int = 5,
-        minScore: Double = MIN_SCORE,
+        minScore: Double? = null,
         mode: SearchMode = SearchMode.RRF,
         excludeSessionId: String? = null,
     ): List<SearchResult> {
-        val embedding = embedder.embed(query)
+        val embedding = embedder.embedQuery(query)
         val candidates = db.run(
             Cypher.SEARCH_CANDIDATES,
             // Extra candidates: several chunks can belong to one message.
@@ -358,7 +361,7 @@ class ShortTermMemory(
                 (it["chunk_score"] as Number?)?.toDouble(),
             )
         }
-        val scored = rankCandidates(candidates, mode, minScore).take(limit)
+        val scored = rankCandidates(candidates, mode, minScore ?: this.minScore).take(limit)
         if (scored.isEmpty()) return emptyList()
         val rows = db.run(Cypher.GET_HITS_WITH_NEIGHBOURS, "ids" to scored.map { it.first })
         return rows.zip(scored).map { (row, pair) ->
