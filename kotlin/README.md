@@ -121,8 +121,28 @@ The same as Python's `Memory`, in Kotlin style:
 | `search`, `get_context`, `facts`, `preferences`, `conversation` | `search`, `getContext`, `facts`, `preferences`, `conversation` |
 | `tools(user_id, session_id)` → `(specs, run)` | `tools(userId, sessionId)` → `ToolKit(specs, run)` |
 | `record_turn`, `set_feedback`, `agent` | `recordTurn`, `setFeedback`, `agent` |
+| `graph_html`, `graph_data` | `graphHtml`, `graphData` (the memory graph viewer) |
 | `duplicates`, `settle_duplicate` | `duplicates`, `settleDuplicate` |
 | `delete_session`, `forget`, `close` | `deleteSession`, `forget`, `close` |
+
+## Memory graph viewer
+
+`memory.graphHtml(userId)` returns the memory graph viewer, the same offline
+page as Python's `graph_html`, filled with this user's memory. On Android,
+show it in a WebView:
+
+```kotlin
+val html = memory.graphHtml(userId, theme = if (dark) "dark" else "light", embedded = true)
+WebView(context).apply {
+    // Full size: with "wrap content" the page collapses to nothing.
+    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    settings.javaScriptEnabled = true
+    loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+}
+```
+
+On a phone the details open as a sheet when you tap something. The phone
+demo's Graph tab is exactly this ([GraphScreen.kt](../demo/android_chat/src/main/kotlin/io/github/pramodthe/relatememory/demo/GraphScreen.kt)).
 
 ## Google ADK
 
@@ -216,5 +236,6 @@ memory file takes about 150 ms.
 
 The local sentence-transformers embedder and the Hugging Face token counter
 (bring your own through the interfaces), ready-made on-device model adapters
-(Gemini Nano, EmbeddingGemma, LiteRT-LM), and a Maven package. The graph view
-is data (`knowledgeGraph()`), not an HTML page: the phone demo draws it.
+(Gemini Nano, EmbeddingGemma, LiteRT-LM), the graph analytics (PageRank and
+topics: the memory graph viewer works them out in the page instead), and a
+package on Maven Central (the packages come from this repo on GitHub).

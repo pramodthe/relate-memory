@@ -59,7 +59,7 @@ println(memory.getContext("Which hotel did my sister recommend?", userId = "alic
 ## Contents
 
 - [How it works](#how-it-works)
-- [Python](#python): [install](#install), [quickstart](#quickstart), [use it in your agent](#use-it-in-your-agent), [Google ADK](#google-adk), [API](#api), [graph analytics](#graph-analytics)
+- [Python](#python): [install](#install), [quickstart](#quickstart), [use it in your agent](#use-it-in-your-agent), [Google ADK](#google-adk), [memory graph viewer](#memory-graph-viewer), [API](#api), [graph analytics](#graph-analytics)
 - [Kotlin and Android](#kotlin-and-android)
 - [How well it works](#how-well-it-works)
 - [Demos](#demos) · [Tests](#tests) · [Repository](#repository) · [Contributing](#contributing)
@@ -234,6 +234,24 @@ those three yourself (`tools()`, `instruction()`, `remember_turn`).
 - **Kotlin:** the same integration for ADK for Kotlin (JVM and Android):
   [kotlin/README.md](kotlin/README.md#google-adk).
 
+### Memory graph viewer
+
+See what memory knows as an interactive graph: the people, places and things,
+linked by the facts about them. Facts that changed or were corrected stay as
+dashed history; tapping anything shows the exact words it came from, with the
+chat and date; a timeline replays memory chat by chat; and the agent's
+answers can be shown with the user's 👍/👎.
+
+```python
+memory.show_graph("alice")                      # opens it in the browser
+html = memory.graph_html("alice", theme="dark") # one offline page: save it, or show it in
+                                                # a notebook (IPython.display.HTML) or Streamlit (components.html)
+```
+
+It is one self-contained page (no network, no libraries). The Kotlin package
+ships the same page and fills it with the same data (`memory.graphHtml(userId)`,
+for an Android WebView), so it looks the same everywhere.
+
 ### API
 
 | Method | What it does |
@@ -248,6 +266,7 @@ those three yourself (`tools()`, `instruction()`, `remember_turn`).
 | `tools(user_id, session_id)` | memory tools for an LLM with tool calling |
 | `record_turn(...)`, `set_feedback(user_id, trace_id, "up"/"down"/None)` | reasoning memory |
 | `agent(user_id)` | the ready-made chat agent |
+| `graph_html(user_id, title=, theme=, embedded=)`, `show_graph(user_id)`, `graph_data(user_id)` | the memory graph viewer: an interactive offline page, and the data it draws |
 | `analyze(user_id)` | graph analytics: most important entities (PageRank) and topics (Louvain) |
 | `similar_entities(user_id)` | entities in similar places in the graph (FastRP + kNN): possible duplicates to check |
 | `duplicates(user_id)`, `settle_duplicate(user_id, pair, same)` | the "maybe the same" pairs memory wasn't sure about, and the user's answer: same merges them, different keeps them apart for good |
@@ -404,7 +423,7 @@ search and preferences work on the phone; for learning facts, a cloud model
   ```
 
 - **[Phone chat](demo/android_chat/)** (Android): the same on a phone, with
-  the memory file on the phone and a drawn knowledge graph, plus an Eval tab
+  the memory file on the phone and the memory graph viewer, plus an Eval tab
   that runs the evaluation above as real chats you can watch, with the
   app's own agent or a Google ADK agent.
 

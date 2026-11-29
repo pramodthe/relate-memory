@@ -1,0 +1,1218 @@
+<!doctype html>
+<!--
+  relate-memory's memory graph viewer: one user's memory as an interactive graph.
+
+  A single self-contained page (no network, no libraries), filled in by
+  relate_memory.viewer.graph_html (Python) and graphHtml (Kotlin) from the same
+  graph data, so it looks the same in a browser, a notebook and an app's WebView.
+  The two markers below are replaced with the data and the options.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Memory graph</title>
+<style>
+/* Layout: a full-screen graph canvas; a slim bar on top (find, filters), the timeline along
+   the bottom, and what memory knows about the selection in a side panel (a sheet on phones). */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --ink: #1a2130;
+  --muted: #667285;
+  --line: #dce1e8;
+  --edge: #a3adbb;
+  --you: #3d5afe;
+  --kind-person: #df7438;
+  --kind-place: #17998a;
+  --kind-org: #6a59d4;
+  --kind-event: #d3417a;
+  --kind-thing: #86972a;
+  --kind-other: #7d8796;
+  --pref: #c08f08;
+  --corrected: #c0473f;
+  --changed: #b5781a;
+  --ask: #8b5fd6;
+  --up: #1d9a5b;
+  --down: #c8433b;
+  --answer: #8a93a3;
+  --topic-0: #df7438; --topic-1: #17998a; --topic-2: #6a59d4; --topic-3: #d3417a;
+  --topic-4: #86972a; --topic-5: #2f7fd0; --topic-6: #b5781a; --topic-7: #7d8796;
+  --topic-8: #c2559f; --topic-9: #4d9e3f; --topic-10: #a8632e; --topic-11: #5a6fd0;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-display: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Roboto Mono", monospace;
+  --panel-w: 360px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1117; --surface: #161b24; --ink: #e5e9f0; --muted: #96a0b1; --line: #252c39; --edge: #4b5567;
+    --you: #7b91ff; --kind-person: #f08f57; --kind-place: #36c0aa; --kind-org: #8f81f2; --kind-event: #ee6a99;
+    --kind-thing: #a8bc46; --kind-other: #8a94a6; --pref: #e5b33a; --corrected: #f07870; --changed: #e3a64e; --ask: #b08cff;
+    --up: #4cc38a; --down: #f07870; --answer: #8a94a6;
+    --topic-0: #f08f57; --topic-1: #36c0aa; --topic-2: #8f81f2; --topic-3: #ee6a99;
+    --topic-4: #a8bc46; --topic-5: #5aa6f0; --topic-6: #e3a64e; --topic-7: #8a94a6;
+    --topic-8: #e07ac4; --topic-9: #74c466; --topic-10: #d08a52; --topic-11: #8394f2;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1117; --surface: #161b24; --ink: #e5e9f0; --muted: #96a0b1; --line: #252c39; --edge: #4b5567;
+  --you: #7b91ff; --kind-person: #f08f57; --kind-place: #36c0aa; --kind-org: #8f81f2; --kind-event: #ee6a99;
+  --kind-thing: #a8bc46; --kind-other: #8a94a6; --pref: #e5b33a; --corrected: #f07870; --changed: #e3a64e; --ask: #b08cff;
+  --up: #4cc38a; --down: #f07870; --answer: #8a94a6;
+  --topic-0: #f08f57; --topic-1: #36c0aa; --topic-2: #8f81f2; --topic-3: #ee6a99;
+  --topic-4: #a8bc46; --topic-5: #5aa6f0; --topic-6: #e3a64e; --topic-7: #8a94a6;
+  --topic-8: #e07ac4; --topic-9: #74c466; --topic-10: #d08a52; --topic-11: #8394f2;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px; line-height: 1.45; overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+.mono { font-family: var(--font-mono); }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); }
+
+/* top bar */
+.bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--line); background: var(--surface); position: relative; z-index: 3;
+}
+.brand { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.brand-name { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; white-space: nowrap; }
+.brand-user { color: var(--muted); font-size: 0.8rem; }
+.search { position: relative; flex: 1 1 220px; max-width: 360px; min-width: 0; }
+.search input {
+  width: 100%; padding: 7px 10px 7px 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg);
+}
+.search::before { content: ""; position: absolute; left: 10px; top: 50%; width: 9px; height: 9px; border: 1.6px solid var(--muted); border-radius: 50%; transform: translateY(-62%); }
+.search::after { content: ""; position: absolute; left: 19px; top: 58%; width: 5px; height: 1.6px; background: var(--muted); transform: rotate(45deg); }
+.results {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: 4px; list-style: none;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); max-height: 260px; overflow: auto;
+}
+.results li { padding: 6px 8px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.results li[aria-selected="true"], .results li:hover { background: var(--bg); }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
+.chip {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 11px; cursor: pointer; font-size: 0.85rem;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+.chip[aria-pressed="true"] { border-color: var(--ink); }
+.chip[aria-pressed="false"] { color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 4px 11px; cursor: pointer; font-size: 0.85rem; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.label-small { color: var(--muted); font-size: 0.8rem; }
+
+/* stage */
+.stage { position: relative; min-height: 0; overflow: hidden; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+canvas.dragging { cursor: grabbing; }
+canvas.pointing { cursor: pointer; }
+.legend {
+  position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px;
+  max-width: calc(100% - var(--panel-w) - 48px); z-index: 2;
+}
+.legend .chip { background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(4px); }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.diamond { border-radius: 1px; transform: rotate(45deg); width: 8px; height: 8px; }
+.dot.square { border-radius: 2px; }
+.zoom { position: absolute; right: calc(var(--panel-w) + 28px); bottom: 14px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
+.zoom button { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: 1rem; line-height: 1; }
+
+/* panel */
+.panel {
+  position: absolute; top: 14px; bottom: 14px; right: max(16px, env(safe-area-inset-right, 0px)); width: var(--panel-w);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: auto; z-index: 2;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.08); padding: 16px 16px 20px; display: grid; gap: 14px; align-content: start;
+}
+.panel h2 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; margin: 0; line-height: 1.2; overflow-wrap: anywhere; }
+.panel h3 { margin: 0; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.panel p { margin: 0; }
+.panel section { display: grid; gap: 8px; }
+.close { position: sticky; top: 0; justify-self: end; margin: -6px -6px -34px 0; border: 0; background: var(--surface); color: var(--muted); cursor: pointer; padding: 4px 8px; border-radius: 6px; z-index: 1; }
+.kind { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--muted); }
+.meta-row { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.stat b { display: block; font-family: var(--font-display); font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 0.78rem; }
+.fact { display: grid; gap: 4px; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; text-align: left; background: var(--surface); width: 100%; }
+.fact:hover { border-color: var(--edge); }
+.fact.ended { background: var(--bg); }
+.sentence { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+.rel { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.ent { font-weight: 600; }
+.fact.ended .ent { font-weight: 500; color: var(--muted); }
+.quote { color: var(--muted); font-size: 0.84rem; font-style: italic; }
+.where { color: var(--muted); font-size: 0.78rem; }
+.tag { font-size: 0.72rem; font-weight: 600; border-radius: 4px; padding: 1px 6px; justify-self: start; }
+.tag.corrected { color: var(--corrected); border: 1px solid currentColor; }
+.tag.changed { color: var(--changed); border: 1px solid currentColor; }
+.tag.current { color: var(--kind-place); border: 1px solid currentColor; }
+.tag.ask { color: var(--ask); border: 1px solid currentColor; }
+.big-quote { border-left: 3px solid var(--line); padding: 4px 0 4px 12px; font-style: italic; }
+.link { color: var(--you); cursor: pointer; background: none; border: 0; padding: 0; text-align: left; font-weight: 600; }
+.topics { display: grid; gap: 6px; }
+.topic { display: flex; gap: 8px; align-items: center; cursor: pointer; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; background: var(--surface); text-align: left; }
+.topic:hover { border-color: var(--edge); }
+.hint { color: var(--muted); font-size: 0.84rem; }
+.note { border: 1px dashed var(--ask); border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; }
+
+/* timeline */
+.timeline {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding-block: 10px 12px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  border-top: 1px solid var(--line); background: var(--surface);
+}
+.play { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 5px 12px; cursor: pointer; font-weight: 600; }
+.track { position: relative; flex: 1 1 260px; min-width: 0; padding-top: 2px; }
+.track input { width: 100%; accent-color: var(--you); margin: 0; }
+.ticks { position: relative; height: 16px; margin: 0 8px; }
+.ticks button {
+  position: absolute; top: 0; transform: translateX(-50%); border: 0; background: none; padding: 0 2px; cursor: pointer;
+  font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted); white-space: nowrap;
+}
+.ticks button.past { color: var(--ink); }
+.time-label { min-width: 13rem; font-size: 0.88rem; }
+.time-label b { font-variant-numeric: tabular-nums; }
+
+.empty { position: absolute; inset: 0; margin: auto; height: fit-content; max-width: 30ch; text-align: center; color: var(--muted); padding: 0 16px; }
+.local-chip { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 2; box-shadow: 0 4px 14px rgb(0 0 0 / 0.12); max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
+.more { justify-self: start; }
+.peek-bar { display: none; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.88rem; }
+.peek-bar span { min-width: 0; }
+
+/* Phones: the panel is a sheet that peeks at the bottom and opens on a tap. */
+@media (max-width: 760px) {
+  :root { --panel-w: 0px; }
+  .bar { gap: 8px; padding-block: 8px; }
+  .search { flex: 1 1 100%; max-width: none; order: 2; }
+  .controls { flex-wrap: nowrap; overflow-x: auto; order: 3; width: 100%; scrollbar-width: none; }
+  .panel {
+    top: auto; left: max(10px, env(safe-area-inset-left, 0px)); right: max(10px, env(safe-area-inset-right, 0px));
+    width: auto; bottom: 10px; max-height: 55%; padding: 12px 14px 16px; gap: 12px;
+  }
+  .panel.peek { max-height: 56px; overflow: hidden; }
+  .peek-bar { display: flex; }
+  .legend {
+    top: 10px; bottom: auto; left: max(10px, env(safe-area-inset-left, 0px)); max-width: calc(100% - 132px);
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  }
+  .zoom { right: max(10px, env(safe-area-inset-right, 0px)); bottom: auto; top: 10px; flex-direction: row; }
+  .zoom button { width: 30px; height: 30px; }
+  .timeline { gap: 6px 12px; padding-block: 8px 10px; }
+  .time-label { min-width: 0; flex: 1 1 100%; order: 3; font-size: 0.82rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="brand"><span class="brand-name">Memory graph</span><span class="brand-user mono" id="who"></span></div>
+    <div class="search">
+      <input id="search" type="search" placeholder="Find a person, place or thing" autocomplete="off" aria-label="Find in memory" role="combobox" aria-expanded="false" aria-controls="results">
+      <ul class="results" id="results" role="listbox" hidden></ul>
+    </div>
+    <div class="controls">
+      <button class="chip" id="history" aria-pressed="true" title="Facts that ended: changed or corrected">History</button>
+      <button class="chip" id="prefs" aria-pressed="true">Preferences</button>
+      <button class="chip" id="answers" aria-pressed="false" title="The agent's latest answers, linked to what they looked up" hidden>Answers</button>
+      <span class="label-small">Color</span>
+      <div class="seg" role="group" aria-label="Color by">
+        <button data-color="kind" aria-pressed="true">Kind</button>
+        <button data-color="topic" aria-pressed="false">Topic</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <canvas id="graph" role="img" aria-label="The memory graph: people, places and things, linked by the facts memory knows. Details are in the panel."></canvas>
+    <div class="legend" id="legend"></div>
+    <div class="zoom">
+      <button id="zoom-in" aria-label="Zoom in">+</button>
+      <button id="zoom-out" aria-label="Zoom out">−</button>
+      <button id="fit" aria-label="Fit to screen" title="Fit to screen">⤢</button>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+    <button class="chip local-chip" id="local-chip" hidden></button>
+    <p class="empty" id="empty" hidden>Nothing in memory yet. What the user says shows up here as people, places and things, linked by what memory learns about them.</p>
+  </main>
+
+  <footer class="timeline">
+    <button class="play" id="play">Play</button>
+    <div class="track">
+      <input type="range" id="time" min="0" max="1" step="1" value="1" aria-label="Memory as it was after each chat">
+      <div class="ticks" id="ticks"></div>
+    </div>
+    <div class="time-label" id="time-label"></div>
+  </footer>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+// title: shown top left; theme: "light", "dark" or null (follow the system); embedded: no title bar text (inside an app).
+const OPTIONS = Object.assign({ title: "Memory graph", theme: null, embedded: false }, /*__OPTIONS__*/{});
+if (OPTIONS.theme) document.documentElement.dataset.theme = OPTIONS.theme;
+const FONT = getComputedStyle(document.documentElement).getPropertyValue("--font-ui").trim() || "system-ui, sans-serif";
+const MONO = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace";
+
+// ---------- the memory, as the viewer uses it ----------------------------------------
+const KINDS = {
+  PERSON: { label: "Person", token: "--kind-person" },
+  LOCATION: { label: "Place", token: "--kind-place" },
+  ORGANIZATION: { label: "Organization", token: "--kind-org" },
+  EVENT: { label: "Event", token: "--kind-event" },
+  OBJECT: { label: "Thing", token: "--kind-thing" },
+};
+const kindOf = (type) => KINDS[type] ? type : "OTHER";
+const kindLabel = (k) => k === "PREF" ? "Preference" : k === "ANSWER" ? "Answer" : (KINDS[k]?.label ?? "Other");
+const relLabel = (type) => type.toLowerCase().replaceAll("_", " ");
+const time = (s) => (s ? Date.parse(s) : NaN);
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const DAY_SHORT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const nodes = new Map();
+for (const e of DATA.entities) {
+  nodes.set(e.id, { id: e.id, kind: e.you ? "YOU" : kindOf(e.type), name: e.you ? "You" : e.name, aliases: e.aliases.filter((a) => a !== e.name),
+    importance: e.importance, topic: e.topic, you: e.you, x: 0, y: 0, vx: 0, vy: 0 });
+}
+// The user is always there, at the centre, even before memory knows a fact about them.
+let you = [...nodes.values()].find((n) => n.you);
+if (!you) { you = { id: "you", kind: "YOU", name: "You", aliases: [], importance: 0, topic: null, you: true, x: 0, y: 0, vx: 0, vy: 0 }; nodes.set(you.id, you); }
+const chats = DATA.chats.map((c, i) => ({ id: c.id, at: time(c.at), n: i + 1 }));
+const chatNumber = new Map(chats.map((c) => [c.id, c.n]));
+const facts = DATA.facts.filter((f) => f.target && nodes.has(f.source) && nodes.has(f.target)).map((f) => ({
+  ...f, kind: "fact", from: time(f.validFrom), until: f.validUntil ? time(f.validUntil) : Infinity,
+}));
+const factById = new Map(facts.map((f) => [f.id, f]));
+const replaces = new Map(facts.filter((f) => f.replacedBy).map((f) => [f.replacedBy, f.id]));
+const prefs = DATA.preferences.map((p) => ({ ...p, from: time(p.validFrom), until: p.validUntil ? time(p.validUntil) : Infinity }));
+for (const p of prefs) {
+  nodes.set("pref:" + p.id, { id: "pref:" + p.id, kind: "PREF", name: p.text, pref: p, importance: 0.01, x: 0, y: 0, vx: 0, vy: 0 });
+}
+const prefReplaces = new Map(prefs.filter((p) => p.replacedBy).map((p) => [p.replacedBy, p.id]));
+// Answers (reasoning memory) are drawn by the entities their tools looked up; answers that looked nothing up are left out.
+const answers = (DATA.answers ?? []).map((a) => ({ ...a, from: time(a.at), until: Infinity, touched: a.touched.filter((id) => nodes.has(id)) }))
+  .filter((a) => a.touched.length);
+for (const a of answers) {
+  nodes.set("answer:" + a.id, { id: "answer:" + a.id, kind: "ANSWER", name: a.question ?? "", answer: a, importance: 0.01, x: 0, y: 0, vx: 0, vy: 0 });
+}
+const asks = DATA.maybeSame.filter((p) => nodes.has(p.a) && nodes.has(p.b))
+  .map((p) => ({ kind: "ask", id: "ask:" + p.a + "|" + p.b, source: p.a, target: p.b }));
+fillImportanceAndTopics();
+const ranked = [...nodes.values()].filter((n) => n.kind !== "PREF" && n.kind !== "ANSWER" && !n.you).sort((a, b) => b.importance - a.importance);
+ranked.forEach((n, i) => { n.rank = i + 1; });
+const topics = [...new Set(ranked.map((n) => n.topic).filter((t) => t !== null && t !== undefined))].sort((a, b) => a - b);
+
+// Memory may not have its graph analytics yet (importance: PageRank; topics: groups
+// of things talked about together). Then they are worked out here, from the current facts.
+function fillImportanceAndTopics() {
+  const ents = [...nodes.values()].filter((n) => n.kind !== "PREF" && n.kind !== "ANSWER");
+  const adj = new Map(ents.map((n) => [n.id, new Set()]));
+  for (const f of facts) if (f.until === Infinity) { adj.get(f.source)?.add(f.target); adj.get(f.target)?.add(f.source); }
+  if (ents.some((n) => n.importance == null)) {
+    let rank = new Map(ents.map((n) => [n.id, 1 / ents.length]));
+    for (let it = 0; it < 40; it++) {
+      const next = new Map(ents.map((n) => [n.id, 0.15 / ents.length]));
+      for (const n of ents) {
+        const out = adj.get(n.id);
+        if (!out.size) { for (const m of ents) next.set(m.id, next.get(m.id) + (0.85 * rank.get(n.id)) / ents.length); continue; }
+        for (const m of out) next.set(m, next.get(m) + (0.85 * rank.get(n.id)) / out.size);
+      }
+      rank = next;
+    }
+    for (const n of ents) n.importance = rank.get(n.id);
+  }
+  if (ents.every((n) => n.topic == null)) {
+    // Label propagation without the user (who links to everything): each takes its neighbours' most common topic.
+    const label = new Map(ents.filter((n) => !n.you).map((n, i) => [n.id, i]));
+    const order = [...label.keys()].sort();
+    for (let it = 0; it < 20; it++) {
+      let changed = false;
+      for (const id of order) {
+        const counts = new Map();
+        for (const m of adj.get(id)) if (label.has(m)) counts.set(label.get(m), (counts.get(label.get(m)) ?? 0) + 1);
+        if (!counts.size) continue;
+        const best = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+        if (best !== label.get(id)) { label.set(id, best); changed = true; }
+      }
+      if (!changed) break;
+    }
+    const sizes = new Map();
+    for (const l of label.values()) sizes.set(l, (sizes.get(l) ?? 0) + 1);
+    const byName = [...sizes].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([l]) => l);
+    for (const n of ents) n.topic = n.you ? null : byName.indexOf(label.get(n.id));
+  }
+}
+
+// ---------- state ----------------------------------------------------------------------
+const state = {
+  t: Infinity, history: true, prefs: true, answers: false, colorBy: "kind", hiddenKinds: new Set(),
+  hover: null, selected: null, topicFocus: null, view: { x: 0, y: 0, k: 1 }, alpha: 1, playing: null, sheetOpen: false,
+  local: null, expanded: new Set(), autoFit: true,
+};
+let visibleNodes = [], links = [];
+
+// A fact or preference at time t: not yet said (null), "current", or "ended" (changed or corrected by then).
+const endedBy = (item, t) => item.until !== Infinity && item.until <= t;
+function statusAt(item, t) {
+  if (!(item.from <= t)) return null;
+  return endedBy(item, t) ? "ended" : "current";
+}
+
+function computeVisible() {
+  const t = state.t;
+  const shown = new Set([you.id]);
+  links = [];
+  for (const f of facts) {
+    const s = statusAt(f, t);
+    if (!s || (s === "ended" && !state.history)) continue;
+    const a = nodes.get(f.source), b = nodes.get(f.target);
+    if (state.hiddenKinds.has(a.kind) || state.hiddenKinds.has(b.kind)) continue;
+    f.status = s;
+    links.push(f);
+    shown.add(a.id); shown.add(b.id);
+  }
+  if (state.prefs) {
+    for (const p of prefs) {
+      const s = statusAt(p, t);
+      if (!s || (s === "ended" && !state.history) || state.hiddenKinds.has("PREF")) continue;
+      const id = "pref:" + p.id;
+      nodes.get(id).status = s;
+      links.push({ kind: "pref", id: "link:" + id, source: you.id, target: id, status: s, pref: p });
+      shown.add(id);
+    }
+  }
+  if (state.answers && !state.hiddenKinds.has("ANSWER")) {
+    for (const a of answers) {
+      if (!(a.from <= t)) continue;
+      const targets = a.touched.filter((id) => shown.has(id));
+      if (!targets.length) continue;
+      const id = "answer:" + a.id;
+      for (const target of targets) links.push({ kind: "answer", id: "link:" + id + ":" + target, source: id, target, status: "current", answer: a });
+      shown.add(id);
+    }
+  }
+  for (const a of asks) if (shown.has(a.source) && shown.has(a.target)) links.push(a);
+  // Links between the same two nodes curve apart.
+  const pairs = new Map();
+  for (const l of links) {
+    const key = [l.source, l.target].sort().join("|");
+    const list = pairs.get(key) ?? []; list.push(l); pairs.set(key, list);
+  }
+  for (const list of pairs.values()) list.forEach((l, i) => { l.bend = list.length === 1 ? 0 : (i - (list.length - 1) / 2) * 28; });
+  const before = new Set(visibleNodes.map((n) => n.id));
+  visibleNodes = [...shown].map((id) => nodes.get(id));
+  // New nodes start next to a neighbour already on screen, so the graph grows from there.
+  for (const n of visibleNodes) {
+    if (before.has(n.id) || n.placed) continue;
+    const l = links.find((k) => (k.source === n.id && before.has(k.target)) || (k.target === n.id && before.has(k.source)));
+    const anchor = l ? nodes.get(l.source === n.id ? l.target : l.source) : you;
+    n.x = anchor.x + (Math.random() - 0.5) * 40; n.y = anchor.y + (Math.random() - 0.5) * 40;
+    n.placed = true;
+  }
+  // "Only its connections": the node, its neighbours, and the links between them.
+  if (state.local && shown.has(state.local)) {
+    const keep = new Set([state.local]);
+    for (const l of links) { if (l.source === state.local) keep.add(l.target); if (l.target === state.local) keep.add(l.source); }
+    links = links.filter((l) => keep.has(l.source) && keep.has(l.target));
+    visibleNodes = visibleNodes.filter((n) => keep.has(n.id));
+  } else state.local = null;
+  countDegrees();
+  // Named at rest: the most important things, and the main one of each topic.
+  const vis = new Set(visibleNodes.map((n) => n.id)), seen = new Set();
+  restLabels = new Set(ranked.filter((n) => vis.has(n.id)).slice(0, 7).map((n) => n.id));
+  for (const n of ranked) if (vis.has(n.id) && n.topic != null && !seen.has(n.topic)) { seen.add(n.topic); restLabels.add(n.id); }
+  if (state.selected?.node && !vis.has(state.selected.node)) state.selected = null;
+  if (state.local) radialLayout();
+  renderLocalChip();
+}
+let restLabels = new Set();
+
+// ---------- layout: a force simulation that stays clear and fast on large memories --------
+// The user links to nearly everything, so links to the user barely pull: each topic
+// gathers into its own cluster around the user instead of one hairball. The push between
+// nodes uses a Barnes–Hut quadtree, so a step costs about n·log(n) rather than n².
+const radius = (n) => n.you ? 17 : n.kind === "PREF" || n.kind === "ANSWER" ? 6.5 : 5 + 26 * Math.sqrt(n.importance);
+const neighbors = () => {
+  const m = new Map(visibleNodes.map((n) => [n.id, new Set()]));
+  for (const l of links) { m.get(l.source)?.add(l.target); m.get(l.target)?.add(l.source); }
+  return m;
+};
+const isBig = () => visibleNodes.length > 50;
+let degree = new Map();
+function countDegrees() {
+  degree = new Map();
+  for (const l of links) { degree.set(l.source, (degree.get(l.source) ?? 0) + 1); degree.set(l.target, (degree.get(l.target) ?? 0) + 1); }
+}
+const mass = (n) => (n.m ??= 1400 + 9000 * n.importance); // how hard a node pushes the others away
+const FAR = 800 * 800; // beyond this distance nodes stop pushing, which keeps the graph compact
+
+function quadtree(ns) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of ns) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
+  const root = { x0, y0, size: Math.max(x1 - x0, y1 - y0) + 1, kids: null, items: [] };
+  for (const n of ns) insert(root, n, 0);
+  summarize(root);
+  return root;
+}
+function insert(q, n, depth) {
+  if (q.kids) return place(q, n, depth);
+  q.items.push(n);
+  if (q.items.length > 1 && depth < 24) { const items = q.items; q.items = []; q.kids = [null, null, null, null]; for (const m of items) place(q, m, depth); }
+}
+function place(q, n, depth) {
+  const h = q.size / 2, i = (n.x >= q.x0 + h ? 1 : 0) + (n.y >= q.y0 + h ? 2 : 0);
+  q.kids[i] ??= { x0: q.x0 + (i & 1 ? h : 0), y0: q.y0 + (i & 2 ? h : 0), size: h, kids: null, items: [] };
+  insert(q.kids[i], n, depth + 1);
+}
+function summarize(q) {
+  let m = 0, cx = 0, cy = 0;
+  if (q.kids) { for (const k of q.kids) if (k) { summarize(k); m += k.mass; cx += k.cx * k.mass; cy += k.cy * k.mass; } }
+  else for (const n of q.items) { const w = mass(n); m += w; cx += n.x * w; cy += n.y * w; }
+  q.mass = m; q.cx = m ? cx / m : 0; q.cy = m ? cy / m : 0;
+}
+function repel(q, p, a) {
+  if (!q.mass) return;
+  if (!q.kids) {
+    for (const n of q.items) {
+      if (n === p) continue;
+      let ex = n.x - p.x, ey = n.y - p.y, e2 = ex * ex + ey * ey;
+      if (e2 > FAR) continue;
+      if (e2 < 1) { ex = Math.random() - 0.5; ey = Math.random() - 0.5; e2 = 1; }
+      const e = Math.sqrt(e2), f = (mass(n) * a) / e2;
+      p.vx -= (ex / e) * f; p.vy -= (ey / e) * f;
+    }
+    return;
+  }
+  const dx = q.cx - p.x, dy = q.cy - p.y, d2 = Math.max(dx * dx + dy * dy, 1);
+  if ((q.size * q.size) / d2 > 0.81) { for (const k of q.kids) if (k) repel(k, p, a); return; } // too close: look inside
+  if (d2 > FAR) return;
+  const d = Math.sqrt(d2), f = (q.mass * a) / d2;
+  p.vx -= (dx / d) * f; p.vy -= (dy / d) * f;
+}
+function collide(ns, gap) {
+  const cell = 70, grid = new Map(), key = (x, y) => x + "," + y;
+  for (const n of ns) { const k = key(Math.floor(n.x / cell), Math.floor(n.y / cell)); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(n); }
+  for (const n of ns) {
+    const gx = Math.floor(n.x / cell), gy = Math.floor(n.y / cell);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const m of grid.get(key(gx + i, gy + j)) ?? []) {
+      if (m.id <= n.id) continue; // each pair once
+      const dx = m.x - n.x, dy = m.y - n.y, d = Math.hypot(dx, dy) || 0.01, min = radius(n) + radius(m) + gap;
+      if (d < min) { const push = ((min - d) / d) * 0.5; n.vx -= dx * push; n.vy -= dy * push; m.vx += dx * push; m.vy += dy * push; }
+    }
+  }
+}
+
+function step() {
+  const a = state.alpha, ns = visibleNodes, big = isBig();
+  const tree = quadtree(ns);
+  for (const p of ns) repel(tree, p, a);
+  collide(ns, big ? 8 : 24);
+  for (const l of links) {
+    const p = nodes.get(l.source), q = nodes.get(l.target);
+    const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
+    const dp = degree.get(p.id) ?? 1, dq = degree.get(q.id) ?? 1, toYou = p.you || q.you;
+    const rest = l.kind === "pref" || l.kind === "answer" ? 50 : l.kind === "ask" ? 70 : (toYou ? 170 : 55) + radius(p) + radius(q);
+    // As in d3: the busier end moves less, and a hub doesn't drag everything in.
+    let s = 1 / Math.min(dp, dq);
+    if (toYou && l.kind === "fact") s *= big ? 0.04 : 0.3;
+    if (l.status === "ended") s *= 0.3;
+    const k = ((d - rest) / d) * a * s * 0.7, bias = dp / (dp + dq);
+    p.vx += dx * k * (1 - bias); p.vy += dy * k * (1 - bias);
+    q.vx -= dx * k * bias; q.vy -= dy * k * bias;
+  }
+  // Each topic's members drift toward their topic's centre, so topics read as clusters.
+  const centres = new Map();
+  for (const n of ns) {
+    if (n.topic == null || n.you || n.kind === "PREF" || n.kind === "ANSWER") continue;
+    const c = centres.get(n.topic) ?? { x: 0, y: 0, k: 0 };
+    c.x += n.x; c.y += n.y; c.k++; centres.set(n.topic, c);
+  }
+  const pull = big ? 0.08 : 0.03, gravity = big ? 0.004 : 0.012;
+  for (const n of ns) {
+    const c = n.you || state.local ? null : centres.get(n.topic);
+    if (c && c.k > 1) { n.vx += (c.x / c.k - n.x) * pull * a; n.vy += (c.y / c.k - n.y) * pull * a; }
+    n.vx -= n.x * gravity * a; n.vy -= n.y * gravity * a;
+    if (n.fixed) { n.x = n.fx; n.y = n.fy; n.vx = n.vy = 0; continue; }
+    const centre = state.local ? n.id === state.local : n.you;
+    if (centre && !n.dragged) { n.x *= 0.8; n.y *= 0.8; n.vx = n.vy = 0; continue; }
+    n.vx *= 0.55; n.vy *= 0.55; n.x += n.vx; n.y += n.vy;
+  }
+  state.alpha *= 0.975;
+}
+
+// Start each topic in its own sector around the user, so the layout begins close to its end.
+function seed() {
+  const ts = [...new Set(ranked.map((n) => n.topic))];
+  const ring = 140 + 26 * Math.sqrt(ranked.length);
+  const count = new Map();
+  for (const n of ranked) {
+    const ti = ts.indexOf(n.topic), angle = (2 * Math.PI * ti) / Math.max(ts.length, 1);
+    const j = count.get(n.topic) ?? 0; count.set(n.topic, j + 1);
+    const r = 16 * Math.sqrt(j), b = j * 2.4;
+    n.x = Math.cos(angle) * ring + Math.cos(b) * r; n.y = Math.sin(angle) * ring + Math.sin(b) * r; n.placed = true;
+  }
+  for (const n of nodes.values()) if (!n.placed && !n.you) { n.x = (Math.random() - 0.5) * 80; n.y = (Math.random() - 0.5) * 80; n.placed = true; }
+}
+
+// Run up to this many steps, or until the time is up (the rest settles on screen).
+function settle(ticks, budgetMs = Infinity) {
+  if (state.local) return;
+  const t0 = performance.now();
+  for (let i = 0; i < ticks && state.alpha > 0.002 && performance.now() - t0 < budgetMs; i++) step();
+}
+function reheat(a = 0.35) { state.alpha = Math.max(state.alpha, a); requestDraw(); }
+
+// ---------- drawing --------------------------------------------------------------------
+const canvas = document.getElementById("graph");
+const ctx = canvas.getContext("2d");
+const stage = document.getElementById("stage");
+let W = 0, H = 0, colors = {};
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const TOPIC_COLORS = 12;
+function readColors() {
+  const cs = getComputedStyle(document.documentElement);
+  for (const name of ["--bg", "--surface", "--ink", "--muted", "--line", "--edge", "--you", "--kind-person", "--kind-place", "--kind-org",
+    "--kind-event", "--kind-thing", "--kind-other", "--pref", "--corrected", "--changed", "--ask", "--up", "--down", "--answer",
+    ...Array.from({ length: TOPIC_COLORS }, (_, i) => "--topic-" + i)]) colors[name] = cs.getPropertyValue(name).trim();
+}
+function nodeColor(n) {
+  if (n.you) return colors["--you"];
+  if (n.kind === "PREF") return colors["--pref"];
+  if (n.kind === "ANSWER") return colors[n.answer.feedback === "up" ? "--up" : n.answer.feedback === "down" ? "--down" : "--answer"];
+  if (state.colorBy === "topic") return n.topic == null ? colors["--kind-other"] : colors["--topic-" + (topics.indexOf(n.topic) % TOPIC_COLORS)];
+  return colors[KINDS[n.kind]?.token ?? "--kind-other"];
+}
+function resize() {
+  const r = stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  requestDraw();
+}
+const toScreen = (x, y) => [x * state.view.k + state.view.x, y * state.view.k + state.view.y];
+const toWorld = (sx, sy) => [(sx - state.view.x) / state.view.k, (sy - state.view.y) / state.view.k];
+
+function focusSet() {
+  const nb = neighbors();
+  if (state.topicFocus !== null) {
+    const ids = new Set(visibleNodes.filter((n) => n.topic === state.topicFocus).map((n) => n.id));
+    return { nodes: ids, links: new Set(links.filter((l) => ids.has(l.source) && ids.has(l.target)).map((l) => l.id)) };
+  }
+  const sel = state.selected;
+  const hoverNode = state.hover?.node ?? (sel?.node ?? null);
+  if (hoverNode) {
+    const ids = new Set([hoverNode, ...(nb.get(hoverNode) ?? [])]);
+    return { nodes: ids, links: new Set(links.filter((l) => l.source === hoverNode || l.target === hoverNode).map((l) => l.id)) };
+  }
+  const link = state.hover?.link ?? sel?.link;
+  if (link) { const l = links.find((k) => k.id === link); if (l) return { nodes: new Set([l.source, l.target]), links: new Set([l.id]) }; }
+  return null;
+}
+
+function curvePoint(p, q, bend) {
+  const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy) || 1;
+  return [mx - (dy / d) * bend, my + (dx / d) * bend];
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  const k = state.view.k, focus = focusSet(), big = isBig();
+  const edgeAlpha = big ? 0.3 : 0.9, arrows = !big || k > 1.4;
+  const dim = (on) => (focus && !on ? 0.12 : 1);
+  // links
+  for (const l of links) {
+    const p = nodes.get(l.source), q = nodes.get(l.target);
+    const a = toScreen(p.x, p.y), b = toScreen(q.x, q.y);
+    const c = curvePoint(a, b, l.bend * k);
+    const on = focus?.links.has(l.id);
+    const ended = l.status === "ended";
+    const toYou = p.you || q.you;
+    ctx.globalAlpha = dim(on) * (on ? 0.95 : (ended ? 0.55 : edgeAlpha) * (toYou && big ? 0.5 : 1));
+    ctx.strokeStyle = l.kind === "ask" ? colors["--ask"] : l.kind === "answer" ? colors["--answer"] : ended ? (l.ended === "corrected" ? colors["--corrected"] : colors["--changed"])
+      : on ? colors["--ink"] : colors["--edge"];
+    ctx.lineWidth = on ? 1.8 : big ? 0.8 : 1.2;
+    ctx.setLineDash(ended ? [5, 5] : l.kind === "pref" ? [2, 4] : l.kind === "answer" ? [1, 4] : l.kind === "ask" ? [3, 4] : []);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(c[0], c[1], b[0], b[1]); ctx.stroke();
+    ctx.setLineDash([]);
+    if (l.kind === "fact" && (arrows || on)) arrow(c, b, radius(q) * Math.min(Math.max(k, 0.6), 1.6) + 3, ctx.strokeStyle);
+    l.mid = [(a[0] + 2 * c[0] + b[0]) / 4, (a[1] + 2 * c[1] + b[1]) / 4];
+    l.screen = [a, c, b];
+  }
+  ctx.globalAlpha = 1;
+  // nodes
+  for (const n of visibleNodes) {
+    const [x, y] = toScreen(n.x, n.y), r = radius(n) * Math.min(Math.max(k, 0.35), 1.6);
+    if (x < -40 || y < -40 || x > W + 40 || y > H + 40) { n.screen = null; continue; } // off screen
+    const on = focus?.nodes.has(n.id);
+    ctx.globalAlpha = dim(on) * (n.kind === "PREF" && n.status === "ended" ? 0.45 : 1);
+    ctx.fillStyle = nodeColor(n);
+    ctx.strokeStyle = colors["--bg"]; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    if (n.kind === "PREF") { ctx.moveTo(x, y - r * 1.25); ctx.lineTo(x + r * 1.25, y); ctx.lineTo(x, y + r * 1.25); ctx.lineTo(x - r * 1.25, y); ctx.closePath(); }
+    else if (n.kind === "ANSWER") roundRect(x - r, y - r, 2 * r, 2 * r, 3);
+    else ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    if (n.you) { ctx.strokeStyle = colors["--you"]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r + 5, 0, Math.PI * 2); ctx.stroke(); }
+    const sel = state.selected?.node === n.id;
+    if (sel) { ctx.strokeStyle = colors["--ink"]; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r + 4, 0, Math.PI * 2); ctx.stroke(); }
+    n.screen = [x, y, r];
+  }
+  // node labels: the most important at rest, all when zoomed in, the focus always
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  const placed = [];
+  const order = visibleNodes.filter((n) => n.screen).sort((a, b) => (b.you - a.you) || ((focus?.nodes.has(b.id) ?? 0) - (focus?.nodes.has(a.id) ?? 0)) || (b.importance - a.importance));
+  for (const n of order) {
+    const on = focus?.nodes.has(n.id);
+    const show = on || n.you || k >= (big ? 1.6 : 1.1) || (!focus && restLabels.has(n.id)) || state.selected?.node === n.id;
+    if (!show || (focus && !on)) continue;
+    const [x, y, r] = n.screen;
+    const text = n.kind === "PREF" || n.kind === "ANSWER" ? shorten(n.name, 24) : n.name;
+    ctx.font = `${n.you || on ? 600 : 500} ${n.you ? 13 : 12}px ${FONT}`;
+    const w = ctx.measureText(text).width;
+    const outward = state.local && n.angle != null, cos = outward ? Math.cos(n.angle) : 0, sin = outward ? Math.sin(n.angle) : 0;
+    const lx = outward ? x + cos * (r + 6) : x, ly = outward ? y + sin * (r + 6) : y + r + 5;
+    const box = outward ? [cos >= 0 ? lx - 2 : lx - w - 4, ly - 9, w + 6, 18] : [x - w / 2 - 3, y + r + 4, w + 6, 17];
+    const overlaps = placed.some((b) => box[0] < b[0] + b[2] && b[0] < box[0] + box[2] && box[1] < b[1] + b[3] && b[1] < box[1] + box[3]);
+    if (overlaps && !n.you && !(on && state.selected?.node === n.id) && k < 2.4) continue;
+    placed.push(box);
+    ctx.lineWidth = 4; ctx.strokeStyle = colors["--bg"]; ctx.fillStyle = colors["--ink"];
+    ctx.globalAlpha = n.kind === "PREF" && n.status === "ended" ? 0.6 : 1;
+    ctx.textAlign = outward ? (cos >= 0 ? "left" : "right") : "center";
+    ctx.textBaseline = outward ? "middle" : "top";
+    ctx.strokeText(text, lx, ly); ctx.fillText(text, lx, ly);
+  }
+  ctx.globalAlpha = 1;
+  // link labels: on focus, or when zoomed in close
+  ctx.textBaseline = "middle";
+  // A node with many links: its relations are in the panel; on the canvas only the link pointed at is named.
+  const crowded = (focus?.links.size ?? 0) > 12 && k < 3, pointed = state.hover?.link ?? state.selected?.link;
+  for (const l of links) {
+    if (l.id !== pointed && (crowded || !(focus?.links.has(l.id) || (k >= 1.9 && !focus)))) continue;
+    const text = l.kind === "fact" ? relLabel(l.type) + (l.status === "ended" ? ` (${l.ended ?? "ended"})` : "")
+      : l.kind === "ask" ? "same?" : l.kind === "answer" ? "looked up" : "prefers";
+    ctx.font = `500 11px ${MONO}`;
+    const w = ctx.measureText(text).width + 10, [mx, my] = l.mid;
+    const box = [mx - w / 2, my - 9, w, 18];
+    if (l.id !== pointed && placed.some((b) => box[0] < b[0] + b[2] && b[0] < box[0] + box[2] && box[1] < b[1] + b[3] && b[1] < box[1] + box[3])) continue;
+    placed.push(box);
+    ctx.fillStyle = colors["--surface"]; ctx.strokeStyle = colors["--line"]; ctx.lineWidth = 1;
+    roundRect(mx - w / 2, my - 9, w, 18, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = l.kind === "ask" ? colors["--ask"] : l.status === "ended" ? (l.ended === "corrected" ? colors["--corrected"] : colors["--changed"]) : colors["--muted"];
+    ctx.fillText(text, mx, my + 0.5);
+  }
+}
+function arrow(from, to, back, color) {
+  const dx = to[0] - from[0], dy = to[1] - from[1], d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+  const tx = to[0] - ux * back, ty = to[1] - uy * back, s = 6;
+  ctx.fillStyle = color; ctx.beginPath();
+  ctx.moveTo(tx, ty); ctx.lineTo(tx - ux * s - uy * s * 0.6, ty - uy * s + ux * s * 0.6); ctx.lineTo(tx - ux * s + uy * s * 0.6, ty - uy * s - ux * s * 0.6);
+  ctx.closePath(); ctx.fill();
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+const shorten = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+let frame = 0;
+function requestDraw() { if (!frame) frame = requestAnimationFrame(loop); }
+function loop() {
+  frame = 0;
+  const settling = state.alpha > 0.003 && !state.local;
+  if (settling) { if (reduced) settle(400); else { step(); step(); } }
+  if (settling && state.alpha <= 0.003 && state.autoFit) { state.autoFit = false; fit(); }
+  draw();
+  if (state.alpha > 0.003 && !reduced) requestDraw();
+}
+
+function fit(animate = true) {
+  if (!visibleNodes.length) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of visibleNodes) { const r = radius(n) + 30; x0 = Math.min(x0, n.x - r); y0 = Math.min(y0, n.y - r); x1 = Math.max(x1, n.x + r); y1 = Math.max(y1, n.y + r); }
+  const panel = W > 760 ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--panel-w")) + 32 : 0;
+  const bottomSheet = W <= 760 ? Math.min(H * 0.46, document.getElementById("panel").offsetHeight) + 10 : 0;
+  const availW = W - panel - 32, availH = H - bottomSheet - 70;
+  const k = Math.min(Math.max(Math.min(availW / (x1 - x0), availH / (y1 - y0)), 0.08), 1.6);
+  const target = { k, x: 16 + availW / 2 - ((x0 + x1) / 2) * k, y: 50 + availH / 2 - ((y0 + y1) / 2) * k };
+  animateView(target, animate);
+}
+function animateView(target, animate = true) {
+  if (!animate || reduced) { state.view = target; requestDraw(); return; }
+  const from = { ...state.view }, start = performance.now(), dur = 380;
+  const tick = (now) => {
+    const t = Math.min((now - start) / dur, 1), e = 1 - Math.pow(1 - t, 3);
+    state.view = { k: from.k + (target.k - from.k) * e, x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e };
+    draw();
+    if (t < 1) requestAnimationFrame(tick); else requestDraw();
+  };
+  requestAnimationFrame(tick);
+}
+function centerOn(id, k = Math.max(state.view.k, 1.4)) {
+  const n = nodes.get(id); if (!n) return;
+  const panel = W > 760 ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--panel-w")) + 32 : 0;
+  const cx = (W - panel) / 2, cy = W > 760 ? H / 2 : H * 0.3;
+  animateView({ k, x: cx - n.x * k, y: cy - n.y * k });
+}
+
+// ---------- pointer: hover, select, drag, pan, zoom ------------------------------------
+function hitNode(sx, sy) {
+  let best = null, bestD = Infinity;
+  for (const n of visibleNodes) {
+    if (!n.screen) continue;
+    const d = Math.hypot(sx - n.screen[0], sy - n.screen[1]);
+    if (d < n.screen[2] + 6 && d < bestD) { best = n; bestD = d; }
+  }
+  return best;
+}
+function hitLink(sx, sy) {
+  let best = null, bestD = 7;
+  for (const l of links) {
+    if (!l.screen) continue;
+    const [a, c, b] = l.screen;
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16, x = (1 - t) * (1 - t) * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0], y = (1 - t) * (1 - t) * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1];
+      const d = Math.hypot(sx - x, sy - y);
+      if (d < bestD) { best = l; bestD = d; }
+    }
+  }
+  return best;
+}
+const pointers = new Map();
+let drag = null;
+const pos = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+
+canvas.addEventListener("pointerdown", (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  state.autoFit = false; // the viewer is moving things now
+  const [sx, sy] = pos(e);
+  pointers.set(e.pointerId, [sx, sy]);
+  if (pointers.size === 2) { const [p, q] = [...pointers.values()]; drag = { pinch: Math.hypot(p[0] - q[0], p[1] - q[1]), k: state.view.k, view: { ...state.view }, mid: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] }; return; }
+  const n = hitNode(sx, sy);
+  drag = { start: [sx, sy], moved: false, node: n, view: { ...state.view } };
+  if (n) { n.fixed = true; [n.fx, n.fy] = [n.x, n.y]; }
+});
+canvas.addEventListener("pointermove", (e) => {
+  const [sx, sy] = pos(e);
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [sx, sy]);
+  if (drag?.pinch && pointers.size === 2) {
+    const [p, q] = [...pointers.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    zoomAt(drag.mid[0], drag.mid[1], Math.min(Math.max(drag.k * (d / drag.pinch), 0.08), 4), drag.view);
+    return;
+  }
+  if (drag && !drag.pinch) {
+    const dx = sx - drag.start[0], dy = sy - drag.start[1];
+    if (Math.hypot(dx, dy) > 4) drag.moved = true;
+    if (!drag.moved) return;
+    canvas.classList.add("dragging");
+    if (drag.node) {
+      const [wx, wy] = toWorld(sx, sy);
+      if (state.local) { drag.node.x = wx; drag.node.y = wy; requestDraw(); }
+      else { drag.node.fx = wx; drag.node.fy = wy; drag.node.dragged = true; reheat(0.25); }
+    }
+    else { state.view = { ...state.view, x: drag.view.x + dx, y: drag.view.y + dy }; requestDraw(); }
+    return;
+  }
+  const n = hitNode(sx, sy), l = n ? null : hitLink(sx, sy);
+  const hover = n ? { node: n.id } : l ? { link: l.id } : null;
+  canvas.classList.toggle("pointing", !!hover);
+  if (JSON.stringify(hover) !== JSON.stringify(state.hover)) { state.hover = hover; requestDraw(); }
+});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  canvas.classList.remove("dragging");
+  if (!drag) return;
+  if (drag.pinch) { if (pointers.size === 0) drag = null; return; }
+  const [sx, sy] = pos(e);
+  if (drag.node) { drag.node.fixed = false; if (!drag.node.you) drag.node.dragged = false; }
+  if (!drag.moved) {
+    const n = hitNode(sx, sy), l = n ? null : hitLink(sx, sy);
+    select(n ? { node: n.id } : l ? { link: l.id } : null);
+    // On a phone the details sheet covers the lower half: bring the selection above it.
+    if (n && W <= 760) centerOn(n.id, state.view.k);
+  }
+  drag = null;
+}
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+canvas.addEventListener("pointerleave", () => { if (!drag && state.hover) { state.hover = null; requestDraw(); } });
+canvas.addEventListener("dblclick", (e) => { const n = hitNode(...pos(e)); if (n) centerOn(n.id, 1.8); });
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  state.autoFit = false;
+  const [sx, sy] = pos(e);
+  zoomAt(sx, sy, Math.min(Math.max(state.view.k * Math.exp(-e.deltaY * 0.0016), 0.08), 4));
+}, { passive: false });
+function zoomAt(sx, sy, k, base = state.view) {
+  const [wx, wy] = [(sx - base.x) / base.k, (sy - base.y) / base.k];
+  state.view = { k, x: sx - wx * k, y: sy - wy * k };
+  requestDraw();
+}
+document.getElementById("zoom-in").onclick = () => zoomAt(W / 2, H / 2, Math.min(state.view.k * 1.3, 4));
+document.getElementById("zoom-out").onclick = () => zoomAt(W / 2, H / 2, Math.max(state.view.k / 1.3, 0.08));
+document.getElementById("fit").onclick = () => fit();
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { select(null); hideResults(); }
+  if (e.key === "/" && document.activeElement !== searchBox) { e.preventDefault(); searchBox.focus(); }
+});
+
+// ---------- the panel ---------------------------------------------------------------------
+const panel = document.getElementById("panel");
+function select(sel) {
+  state.selected = sel; state.topicFocus = null;
+  if (sel) state.sheetOpen = true;
+  renderPanel(); requestDraw();
+}
+function whenSaid(item) {
+  const at = time(item.saidAt);
+  const chat = chatNumber.get(item.chat);
+  return `${chat ? "chat " + chat + " · " : ""}${isNaN(at) ? "" : DAY.format(at) + ", " + CLOCK.format(at)}`;
+}
+function entLink(id) {
+  const n = nodes.get(id);
+  return `<button class="link ent" data-node="${esc(id)}">${esc(n.name)}</button>`;
+}
+// A list in the panel: the first few rows, then a button for the rest.
+function capped(rows, key, limit = 6) {
+  if (rows.length <= limit || state.expanded.has(key)) return rows.join("");
+  return rows.slice(0, limit).join("") + `<button class="chip more" data-more="${esc(key)}">Show all ${rows.length}</button>`;
+}
+function factRow(f) {
+  const ended = endedBy(f, state.t);
+  const tag = ended ? `<span class="tag ${f.ended === "corrected" ? "corrected" : "changed"}">${f.ended === "corrected" ? "corrected · never true" : "changed"}</span>` : "";
+  return `<button class="fact ${ended ? "ended" : ""}" data-link="${esc(f.id)}">
+    <span class="sentence"><span class="ent">${esc(nodes.get(f.source).name)}</span><span class="rel">${esc(relLabel(f.type))}</span><span class="ent">${esc(nodes.get(f.target).name)}</span></span>
+    ${tag}
+    <span class="quote">“${esc(f.quote)}”</span>
+    <span class="where">${esc(whenSaid(f))}${ended && f.until !== Infinity ? " · ended " + DAY_SHORT.format(f.until) : ""}</span>
+  </button>`;
+}
+function prefRow(p) {
+  const ended = endedBy(p, state.t);
+  return `<button class="fact ${ended ? "ended" : ""}" data-node="pref:${esc(p.id)}">
+    <span class="sentence"><span class="rel">${esc(p.category)}</span><span class="ent">${esc(p.text)}</span></span>
+    ${ended ? '<span class="tag changed">changed</span>' : ""}
+    <span class="quote">“${esc(p.quote)}”</span>
+    <span class="where">${esc(whenSaid(p))}</span>
+  </button>`;
+}
+function renderPanel() {
+  const sel = state.selected;
+  panel.classList.toggle("peek", !state.sheetOpen && !sel);
+  if (!sel) return renderOverview();
+  let html = `<button class="close" id="close" aria-label="Close">✕</button>`;
+  if (sel.node) {
+    const n = nodes.get(sel.node);
+    if (n.kind === "PREF") return renderPref(n.pref, html);
+    if (n.kind === "ANSWER") return renderAnswer(n.answer, html);
+    const mine = links.filter((l) => l.kind === "fact" && (l.source === n.id || l.target === n.id));
+    const current = mine.filter((l) => l.status === "current"), ended = mine.filter((l) => l.status === "ended");
+    const color = nodeColor(n);
+    html += `<section><span class="kind"><span class="dot" style="background:${color}"></span>${esc(n.you ? "The user" : kindLabel(n.kind))}</span>
+      <h2>${esc(n.name)}</h2>
+      <div class="meta-row">
+        ${n.aliases.length ? `<span class="label-small">also called: ${esc(n.aliases.join(", "))}</span>` : ""}
+        ${n.rank ? `<span class="label-small">importance #${n.rank} of ${ranked.length}</span>` : ""}
+        ${n.topic != null && !n.you ? `<button class="link label-small" data-topic="${n.topic}">topic: ${esc(topicName(n.topic))}</button>` : ""}
+      </div></section>`;
+    html += `<section><button class="chip" id="local">${state.local === n.id ? "Show everything" : "Only its connections"}</button></section>`;
+    html += `<section><h3>What memory knows${state.t === Infinity ? "" : " on " + DAY_SHORT.format(state.t)} (${current.length})</h3>${capped(current.map(factRow), n.id + ":now") || '<p class="hint">Nothing current.</p>'}</section>`;
+    if (ended.length) html += `<section><h3>What used to be true (${ended.length})</h3>${capped(ended.map(factRow), n.id + ":ended", 4)}</section>`;
+    if (n.you) {
+      const ps = prefs.filter((p) => statusAt(p, state.t));
+      if (ps.length) html += `<section><h3>Preferences (${ps.length})</h3>${capped(ps.sort((a, b) => (a.until === Infinity ? -1 : 1) - (b.until === Infinity ? -1 : 1)).map(prefRow), "prefs", 4)}</section>`;
+    }
+    const ask = asks.find((a) => a.source === n.id || a.target === n.id);
+    if (ask) html += askNote(ask);
+  } else if (sel.link) {
+    const l = links.find((k) => k.id === sel.link) ?? factById.get(sel.link);
+    if (!l) return renderOverview();
+    if (l.kind === "ask") html += askNote(l);
+    else if (l.kind === "pref") return renderPref(l.pref, html);
+    else if (l.kind === "answer") return renderAnswer(l.answer, html);
+    else html += factDetail(l);
+  }
+  panel.innerHTML = html;
+}
+function factDetail(f) {
+  const ended = endedBy(f, state.t);
+  const status = ended ? `<span class="tag ${f.ended === "corrected" ? "corrected" : "changed"}">${f.ended === "corrected" ? "corrected: it was never true" : "changed: true until " + DAY.format(f.until)}</span>`
+    : '<span class="tag current">current</span>';
+  const next = f.replacedBy && factById.get(f.replacedBy), prev = replaces.get(f.id) && factById.get(replaces.get(f.id));
+  return `<section><span class="kind">A fact</span>
+      <h2>${entLink(f.source)} <span class="rel">${esc(relLabel(f.type))}</span> ${entLink(f.target)}</h2>${status}</section>
+    <section><h3>Where it came from</h3>
+      <p class="big-quote">“${esc(f.quote)}”</p>
+      <p class="where">${esc(whenSaid(f))}</p>
+      ${f.message && f.message.trim() !== (f.quote ?? "").trim() ? `<p class="hint">The whole message: ${esc(f.message)}</p>` : ""}</section>
+    <section><h3>True</h3><p>${ended ? `from ${DAY.format(f.from)} to ${DAY.format(f.until)}` : `since ${DAY.format(f.from)}`}</p>
+      ${typeof f.confidence === "number" ? `<p class="hint">Confidence ${Math.round(f.confidence * 100)}%</p>` : ""}</section>
+    ${next ? `<section><h3>Replaced by</h3>${factRow(next)}</section>` : ""}
+    ${prev ? `<section><h3>Replaces</h3>${factRow(prev)}</section>` : ""}`;
+}
+function renderPref(p, html) {
+  const ended = endedBy(p, state.t);
+  const next = p.replacedBy && prefs.find((q) => q.id === p.replacedBy), prev = prefReplaces.get(p.id) && prefs.find((q) => q.id === prefReplaces.get(p.id));
+  html += `<section><span class="kind"><span class="dot diamond" style="background:${colors["--pref"]}"></span>A preference · ${esc(p.category)}</span>
+      <h2>${esc(p.text)}</h2>${ended ? '<span class="tag changed">changed</span>' : '<span class="tag current">current</span>'}
+      ${p.context ? `<p class="hint">For: ${esc(p.context)}</p>` : ""}</section>
+    <section><h3>Where it came from</h3><p class="big-quote">“${esc(p.quote)}”</p><p class="where">${esc(whenSaid(p))}</p></section>
+    <section><h3>True</h3><p>${ended ? `from ${DAY.format(p.from)} to ${DAY.format(p.until)}` : `since ${DAY.format(p.from)}`}</p></section>
+    ${next ? `<section><h3>Replaced by</h3>${prefRow(next)}</section>` : ""}
+    ${prev ? `<section><h3>Replaces</h3>${prefRow(prev)}</section>` : ""}`;
+  panel.innerHTML = html;
+}
+function renderAnswer(a, html) {
+  const verdict = a.feedback === "up" ? '<span class="tag current">👍 the user said it was right</span>'
+    : a.feedback === "down" ? '<span class="tag corrected">👎 the user said it was wrong</span>' : '<span class="label-small">no verdict from the user</span>';
+  html += `<section><span class="kind"><span class="dot square" style="background:${nodeColor(nodes.get("answer:" + a.id))}"></span>An answer</span>
+      <h2>“${esc(a.question)}”</h2>${verdict}</section>
+    ${a.answer ? `<section><h3>The answer</h3><p>${esc(a.answer)}</p></section>` : ""}
+    <section><h3>Looked up in memory</h3><div class="meta-row">${a.touched.map((id) => entLink(id)).join("")}</div>
+      <p class="where">${esc(whenSaid({ chat: a.chat, saidAt: a.at }))}</p></section>
+    ${a.feedback === "down" ? '<p class="hint">A wrong answer is never shown to the agent again.</p>' : a.feedback === "up" ? '<p class="hint">Similar questions are shown this answer first, marked as confirmed.</p>' : ""}`;
+  panel.innerHTML = html;
+}
+function askNote(a) {
+  return `<section class="note"><span class="tag ask">memory asks</span>
+    <p>Are <b>${esc(nodes.get(a.source).name)}</b> and <b>${esc(nodes.get(a.target).name)}</b> the same?</p>
+    <p class="hint">Memory wasn't sure, so it keeps them apart and asks the user instead of merging them.</p></section>`;
+}
+const topicName = (t) => ranked.filter((n) => n.topic === t).slice(0, 2).map((n) => n.name).join(", ");
+function renderOverview() {
+  const current = links.filter((l) => l.kind === "fact" && l.status === "current").length;
+  const endedFacts = facts.filter((f) => f.from <= state.t && endedBy(f, state.t));
+  const things = visibleNodes.filter((n) => n.kind !== "PREF" && n.kind !== "ANSWER" && !n.you).length;
+  const ps = prefs.filter((p) => statusAt(p, state.t) === "current").length;
+  const corrected = endedFacts.filter((f) => f.ended === "corrected").length;
+  const shownTopics = topics.filter((t) => visibleNodes.some((n) => n.topic === t));
+  panel.innerHTML = `
+    <div class="peek-bar"><span>${things} people, places and things · ${current} facts${endedFacts.length ? ` · ${endedFacts.length} changed` : ""}</span>
+      <button class="chip" id="sheet">${state.sheetOpen ? "Hide" : "Details"}</button></div>
+    <section><span class="kind">${esc(DATA.user)}'s memory${state.t === Infinity ? "" : " on " + DAY.format(state.t)}</span>
+      <h2>What memory knows</h2></section>
+    <div class="stats">
+      <div class="stat"><b>${things}</b><span>people, places, things</span></div>
+      <div class="stat"><b>${current}</b><span>current facts</span></div>
+      <div class="stat"><b>${ps}</b><span>preferences</span></div>
+    </div>
+    ${endedFacts.length ? `<section><h3>What changed</h3><p>${endedFacts.length} fact${endedFacts.length > 1 ? "s" : ""} ended: ${endedFacts.length - corrected} changed, ${corrected} corrected. Ended facts are kept as history, drawn dashed.</p>
+      ${capped(endedFacts.map(factRow), "changed", 4)}</section>` : ""}
+    ${shownTopics.length ? `<section><h3>Topics (${shownTopics.length})</h3><div class="topics">${capped(shownTopics.map((t) => {
+      const members = ranked.filter((n) => n.topic === t && visibleNodes.includes(n));
+      return `<button class="topic" data-topic="${t}"><span class="dot" style="background:${colors["--topic-" + (topics.indexOf(t) % TOPIC_COLORS)]}"></span>
+        <span>${esc(members.slice(0, 5).map((n) => n.name).join(", "))}${members.length > 5 ? ` and ${members.length - 5} more` : ""}</span></button>`;
+    }), "topics", 6)}</div></section>` : ""}
+    ${asks.filter((a) => visibleNodes.includes(nodes.get(a.source)) && visibleNodes.includes(nodes.get(a.target))).map(askNote).join("")}
+    ${DATA.mentionedOnly.length && state.t === Infinity ? `<p class="hint">Mentioned without facts yet: ${esc(DATA.mentionedOnly.join(", "))}.</p>` : ""}
+    <p class="hint">Click a person, place or arrow to see what memory knows and the words it came from. Step the timeline back to see memory as it was after an earlier chat.</p>`;
+}
+panel.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "close") { state.sheetOpen = false; return select(null); }
+  if (b.id === "sheet") { state.sheetOpen = !state.sheetOpen; renderPanel(); fit(); return; }
+  if (b.dataset.more) { state.expanded.add(b.dataset.more); renderPanel(); return; }
+  if (b.id === "local") { setLocal(state.local === state.selected?.node ? null : state.selected?.node); return; }
+  if (b.dataset.topic !== undefined) {
+    state.selected = null; state.topicFocus = Number(b.dataset.topic);
+    if (state.colorBy !== "topic") setColor("topic");
+    renderPanel(); requestDraw(); return;
+  }
+  if (b.dataset.node) { select({ node: b.dataset.node }); centerOn(b.dataset.node); return; }
+  if (b.dataset.link) {
+    const f = factById.get(b.dataset.link);
+    if (f && !links.includes(f)) { state.history = true; syncToggles(); computeVisible(); }
+    select({ link: b.dataset.link });
+  }
+});
+
+// "Only its connections": the chosen node in the centre and its connections on a circle,
+// grouped by topic (no forces, so it stays put). Going back puts everything where it was.
+let savedPositions = null;
+function radialLayout() {
+  const centre = nodes.get(state.local);
+  const ring = visibleNodes.filter((n) => n !== centre)
+    .sort((a, b) => ((a.topic ?? 999) - (b.topic ?? 999)) || a.name.localeCompare(b.name));
+  const r = Math.max(130, (ring.length * 38) / (2 * Math.PI));
+  centre.x = centre.y = 0; centre.angle = null;
+  ring.forEach((n, i) => {
+    const a = (2 * Math.PI * i) / ring.length - Math.PI / 2;
+    n.x = Math.cos(a) * r; n.y = Math.sin(a) * r; n.vx = n.vy = 0; n.angle = a;
+  });
+  state.alpha = 0;
+}
+function setLocal(id) {
+  if (id && !state.local) savedPositions = new Map([...nodes.values()].map((n) => [n.id, [n.x, n.y]]));
+  state.local = id ?? null;
+  if (!state.local && savedPositions) {
+    for (const [nid, [x, y]] of savedPositions) { const n = nodes.get(nid); n.x = x; n.y = y; n.vx = n.vy = 0; n.angle = null; }
+    savedPositions = null;
+  }
+  computeVisible(); // lays the circle out when there is a chosen node
+  state.alpha = 0;
+  renderPanel(); fit(false); requestDraw();
+}
+function renderLocalChip() {
+  const chip = document.getElementById("local-chip");
+  if (!chip) return;
+  chip.hidden = !state.local;
+  if (state.local) chip.textContent = `Only ${nodes.get(state.local).name}'s connections · Show everything`;
+}
+document.getElementById("local-chip").onclick = () => setLocal(null);
+
+// ---------- search ------------------------------------------------------------------------
+const searchBox = document.getElementById("search"), results = document.getElementById("results");
+let matches = [], active = 0;
+function hideResults() { results.hidden = true; searchBox.setAttribute("aria-expanded", "false"); }
+function showMatches() {
+  const q = searchBox.value.trim().toLowerCase();
+  if (!q) return hideResults();
+  matches = [...nodes.values()].filter((n) => n.kind !== "PREF" && n.kind !== "ANSWER").map((n) => {
+    const names = [n.name, ...(n.aliases ?? [])].map((s) => s.toLowerCase());
+    const score = names.some((s) => s.startsWith(q)) ? 2 : names.some((s) => s.includes(q)) ? 1 : 0;
+    return { n, score };
+  }).filter((m) => m.score).sort((a, b) => b.score - a.score || (b.n.importance - a.n.importance)).slice(0, 8).map((m) => m.n);
+  active = 0;
+  results.innerHTML = matches.length ? matches.map((n, i) => `<li role="option" id="opt-${i}" aria-selected="${i === active}" data-node="${esc(n.id)}">
+    <span class="dot" style="background:${nodeColor(n)}"></span><span>${esc(n.name)}</span><span class="label-small">${esc(n.you ? "you" : kindLabel(n.kind))}</span></li>`).join("")
+    : `<li aria-disabled="true"><span class="label-small">Nothing in memory matches "${esc(searchBox.value)}"</span></li>`;
+  results.hidden = false; searchBox.setAttribute("aria-expanded", "true");
+}
+function choose(id) {
+  hideResults(); searchBox.value = "";
+  if (!visibleNodes.includes(nodes.get(id))) { setTime(Infinity); }
+  select({ node: id }); centerOn(id, 1.6);
+}
+searchBox.addEventListener("input", showMatches);
+searchBox.addEventListener("keydown", (e) => {
+  if (results.hidden || !matches.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); active = (active + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length;
+    [...results.children].forEach((li, i) => li.setAttribute("aria-selected", i === active));
+  }
+  if (e.key === "Enter") { e.preventDefault(); choose(matches[active].id); }
+});
+results.addEventListener("click", (e) => { const li = e.target.closest("li[data-node]"); if (li) choose(li.dataset.node); });
+searchBox.addEventListener("blur", () => setTimeout(hideResults, 150));
+
+// ---------- filters, legend, color -------------------------------------------------------
+const legend = document.getElementById("legend");
+function renderLegend() {
+  const present = new Set([...nodes.values()].map((n) => n.kind));
+  const kinds = ["PERSON", "LOCATION", "ORGANIZATION", "EVENT", "OBJECT", "OTHER", "PREF"].filter((k) => present.has(k))
+    .concat(state.answers ? ["ANSWER"] : []);
+  legend.innerHTML = state.colorBy === "kind"
+    ? kinds.map((k) => `<button class="chip" data-kind="${k}" aria-pressed="${!state.hiddenKinds.has(k)}" title="Show or hide">
+        <span class="dot ${k === "PREF" ? "diamond" : k === "ANSWER" ? "square" : ""}" style="background:${k === "PREF" ? colors["--pref"] : k === "ANSWER" ? colors["--answer"] : colors[KINDS[k]?.token ?? "--kind-other"]}"></span>${kindLabel(k)}</button>`).join("")
+    : topics.filter((t) => visibleNodes.some((n) => n.topic === t)).slice(0, 8).map((t) => `<button class="chip" data-legend-topic="${t}">
+        <span class="dot" style="background:${colors["--topic-" + (topics.indexOf(t) % TOPIC_COLORS)]}"></span>${esc(shorten(topicName(t), 22))}</button>`).join("");
+}
+legend.addEventListener("click", (e) => {
+  const t = e.target.closest("button[data-legend-topic]");
+  if (t) { const topic = Number(t.dataset.legendTopic); state.selected = null; state.topicFocus = state.topicFocus === topic ? null : topic; renderPanel(); requestDraw(); return; }
+  const b = e.target.closest("button[data-kind]"); if (!b) return;
+  const k = b.dataset.kind;
+  state.hiddenKinds.has(k) ? state.hiddenKinds.delete(k) : state.hiddenKinds.add(k);
+  if (k === "PREF") { state.prefs = !state.hiddenKinds.has("PREF"); syncToggles(); }
+  if (k === "ANSWER") { state.answers = !state.hiddenKinds.has("ANSWER"); syncToggles(); renderLegend(); }
+  computeVisible(); renderLegend(); renderPanel(); reheat();
+});
+function syncToggles() {
+  document.getElementById("answers").setAttribute("aria-pressed", state.answers);
+  document.getElementById("history").setAttribute("aria-pressed", state.history);
+  document.getElementById("prefs").setAttribute("aria-pressed", state.prefs);
+}
+document.getElementById("answers").hidden = answers.length === 0;
+document.getElementById("answers").onclick = () => {
+  state.answers = !state.answers; state.answers ? state.hiddenKinds.delete("ANSWER") : state.hiddenKinds.add("ANSWER");
+  syncToggles(); computeVisible(); renderLegend(); renderPanel(); reheat();
+};
+document.getElementById("history").onclick = () => { state.history = !state.history; syncToggles(); computeVisible(); renderPanel(); reheat(); };
+document.getElementById("prefs").onclick = () => {
+  state.prefs = !state.prefs; state.prefs ? state.hiddenKinds.delete("PREF") : state.hiddenKinds.add("PREF");
+  syncToggles(); computeVisible(); renderLegend(); renderPanel(); reheat();
+};
+function setColor(by) {
+  state.colorBy = by;
+  document.querySelectorAll("[data-color]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.color === by));
+  renderLegend(); requestDraw();
+}
+document.querySelectorAll("[data-color]").forEach((b) => (b.onclick = () => { state.topicFocus = null; setColor(b.dataset.color); renderPanel(); }));
+
+// ---------- the timeline ------------------------------------------------------------------
+const slider = document.getElementById("time"), ticks = document.getElementById("ticks"), timeLabel = document.getElementById("time-label");
+// Step i of the timeline: 0 = before the first chat, i = after chat i (just before chat i + 1 began), last = now.
+slider.max = String(chats.length);
+const timeOf = (i) => (i >= chats.length ? Infinity : i === 0 ? (chats[0]?.at ?? 0) - 1 : chats[i].at - 1);
+const valueOf = (t) => (t === Infinity ? chats.length : chats.filter((c) => c.at <= t).length);
+const every = Math.ceil(chats.length / 30);
+ticks.innerHTML = chats.filter((c) => c.n % every === 0 || c.n === chats.length).map((c) => `<button data-chat="${c.n}" style="left:${((c.n / Math.max(chats.length, 1)) * 100).toFixed(2)}%" title="After chat ${c.n}, ${DAY.format(c.at)}">${chats.length <= 12 ? c.n : "·"}</button>`).join("");
+function setTime(t, fromSlider = false) {
+  state.t = t;
+  if (!fromSlider) slider.value = valueOf(t);
+  const after = chats.filter((c) => c.at <= t);
+  const last = after.at(-1);
+  timeLabel.innerHTML = t === Infinity ? (chats.length ? `<b>Now</b> · after chat ${chats.length}, ${DAY.format(chats.at(-1).at)}` : "<b>Now</b>")
+    : last ? `<b>After chat ${last.n}</b> · ${DAY.format(last.at)}` : "<b>Before the first chat</b>";
+  [...ticks.children].forEach((b) => b.classList.toggle("past", Number(b.dataset.chat) <= after.length));
+  computeVisible(); renderPanel(); reheat(0.5);
+}
+slider.addEventListener("input", () => { stopPlay(); setTime(timeOf(Number(slider.value)), true); });
+ticks.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-chat]"); if (!b) return;
+  stopPlay(); setTime(timeOf(Number(b.dataset.chat)));
+});
+const playButton = document.getElementById("play");
+function stopPlay() { if (state.playing) { clearTimeout(state.playing); state.playing = null; playButton.textContent = "Play"; } }
+playButton.onclick = () => {
+  if (state.playing) return stopPlay();
+  let i = 0;
+  playButton.textContent = "Pause";
+  const next = () => {
+    if (i >= chats.length) { stopPlay(); setTime(Infinity); fit(); return; }
+    setTime(timeOf(i + 1));
+    i++;
+    state.playing = setTimeout(next, reduced ? 600 : 1300);
+  };
+  setTime(timeOf(0)); state.playing = setTimeout(next, 500);
+};
+
+// ---------- start ------------------------------------------------------------------------
+document.querySelector(".brand-name").textContent = OPTIONS.title;
+document.getElementById("who").textContent = DATA.user;
+if (OPTIONS.embedded) document.querySelector(".brand").hidden = true;
+readColors();
+// Start each topic in its own place, then let the forces settle (briefly) before the first frame.
+seed();
+if (!DATA.facts.length && !DATA.preferences.length) {
+  document.getElementById("empty").hidden = false;
+  for (const id of ["panel", "legend", "graph"]) document.getElementById(id).hidden = true;
+  document.querySelector(".zoom").hidden = true;
+  document.querySelector(".timeline").hidden = true;
+}
+if (ranked.length > 60) { state.colorBy = "topic"; document.querySelectorAll("[data-color]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.color === "topic")); }
+computeVisible();
+settle(400, 350);
+renderLegend();
+setTime(Infinity);
+state.alpha = Math.min(state.alpha, 0.2); // whatever is left settles on screen
+resize();
+fit(false);
+new ResizeObserver(() => { resize(); }).observe(stage);
+const themeChanged = () => { readColors(); renderLegend(); renderPanel(); requestDraw(); };
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeChanged);
+new MutationObserver(themeChanged).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+</script>
+</body>
+</html>

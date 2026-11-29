@@ -1374,6 +1374,54 @@ MATCH (t)-[has:HAS_STEP]->(s:ReasoningStep)-[touched:TOUCHED]->(e:Entity)
 RETURN t, has, s, touched, e
 LIMIT ${'$'}limit
 """
+    val VIEW_ANSWERS = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_TRACE]->(t:ReasoningTrace)
+OPTIONAL MATCH (t)-[:HAS_STEP]->(:ReasoningStep)-[:TOUCHED]->(e:Entity)
+WITH t, collect(DISTINCT e.id) AS touched
+WITH t, touched, coalesce(head([(t)-[:INITIATED_BY]->(q:Message) | q.created_at]), t.completed_at) AS at
+RETURN t.id AS id, t.task AS question, t.outcome AS answer, t.feedback AS feedback, t.session_id AS chat, at, touched
+ORDER BY at DESC, id
+LIMIT 30
+"""
+    val VIEW_CHATS = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Conversation)-[:HAS_MESSAGE]->(m:Message)
+WITH c.session_id AS chat, min(m.created_at) AS first
+RETURN chat, first
+ORDER BY first, chat
+"""
+    val VIEW_ENTITIES = """
+MATCH (e:Entity {user_id: ${'$'}user_id})
+WHERE NOT (e)-[:MERGED_INTO]->()
+RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases,
+       e.pagerank AS importance, e.community AS topic
+ORDER BY e.name
+"""
+    val VIEW_FACTS = """
+MATCH (s:Entity {user_id: ${'$'}user_id})-[:SUBJECT_OF]->(f:Fact)
+OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)
+OPTIONAL MATCH (f)-[:SUPERSEDED_BY]->(newer:Fact)
+OPTIONAL MATCH (c:Conversation)-[:HAS_MESSAGE]->(m:Message)-[st:STATES]->(f)
+WITH s, f, o, newer, m, st, c ORDER BY m.created_at
+WITH s, f, o, newer, head(collect({quote: st.evidence, message: m.content, said_at: m.created_at, chat: c.session_id})) AS first
+RETURN f.id AS id, f.type AS type, s.id AS source, o.id AS target, f.value_text AS value,
+       f.valid_from AS valid_from, f.valid_until AS valid_until, f.ended AS ended, f.confidence AS confidence,
+       newer.id AS replaced_by, first.quote AS quote, first.message AS message, first.said_at AS said_at, first.chat AS chat
+ORDER BY f.valid_from, f.id
+"""
+    val VIEW_MAYBE_SAME = """
+MATCH (a:Entity {user_id: ${'$'}user_id})-[r:SAME_AS]-(b:Entity {user_id: ${'$'}user_id})
+WHERE a.id < b.id AND r.status = 'pending'
+RETURN a.id AS a, b.id AS b
+"""
+    val VIEW_PREFERENCES = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_PREFERENCE]->(p:Preference)
+OPTIONAL MATCH (p)-[:SUPERSEDED_BY]->(newer:Preference)
+OPTIONAL MATCH (c:Conversation)-[:HAS_MESSAGE]->(m:Message {id: p.source_message_id})
+RETURN p.id AS id, p.category AS category, p.preference AS text, p.context AS context, p.evidence AS quote,
+       p.valid_from AS valid_from, p.valid_until AS valid_until, newer.id AS replaced_by,
+       m.content AS message, m.created_at AS said_at, c.session_id AS chat
+ORDER BY p.valid_from, p.id
+"""
 }
 
 /** From the Python module `relate_memory.ingestion.prompts`. */

@@ -13,7 +13,6 @@ import io.github.pramodthe.relatememory.ingestion.MemoryUpdate
 import io.github.pramodthe.relatememory.ingestion.MemoryWriter
 import io.github.pramodthe.relatememory.memory.ConversationInfo
 import io.github.pramodthe.relatememory.memory.DuplicatePair
-import io.github.pramodthe.relatememory.memory.KnowledgeGraph
 import io.github.pramodthe.relatememory.memory.Message
 import io.github.pramodthe.relatememory.memory.Preference
 import io.github.pramodthe.relatememory.memory.Relation
@@ -523,9 +522,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun graph(includeEnded: Boolean, includePreferences: Boolean, includeAnswers: Boolean = false): KnowledgeGraph =
-        memory?.knowledgeGraph(user, includeEnded = includeEnded, includePreferences = includePreferences, includeTraces = includeAnswers)
-            ?: KnowledgeGraph(emptyList(), emptyList())
+    /** The memory graph viewer's page for the memory shown (yours or an evaluation scenario's), in the app's theme. */
+    suspend fun graphHtml(dark: Boolean): String {
+        val m = memory ?: return ""
+        val title = scenarioOf(user)?.let { "eval · $it" } ?: "Your memory"
+        return m.graphHtml(user, title = title, theme = if (dark) "dark" else "light", embedded = true)
+    }
 
     suspend fun overview(): Overview = withContext(Dispatchers.IO) {
         val m = memory ?: return@withContext Overview()

@@ -8,9 +8,11 @@ look at the knowledge graph.
   (the memory tools it called), what memory learned from the turn (learned in
   the background, after the answer is shown), and 👍/👎. After 👎 it lists the
   stored facts the answer relied on.
-- **Graph**: the user's knowledge graph. Pinch to zoom, drag to move, tap a
-  person or place to see its facts. "No longer true" adds changed and
-  corrected facts in grey.
+- **Graph**: relate-memory's memory graph viewer (`memory.graphHtml`) in a
+  WebView. Pinch to zoom, drag to move; tap a person, place or arrow to see
+  what memory knows and the words it came from. History shows changed and
+  corrected facts as dashed lines, Answers the agent's answers with your
+  👍/👎, and the timeline replays memory chat by chat.
 - **Memory**: facts, what used to be true, preferences, tool use, the chats;
   delete a chat or forget everything.
 - **Eval**: the memory evaluation (15 scenarios, the same ones used to

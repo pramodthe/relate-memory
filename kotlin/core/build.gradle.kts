@@ -48,8 +48,15 @@ val copyOntology = tasks.register<Copy>("copyOntology") {
     from(rootProject.file("../src/relate_memory/ontology/personal.yaml"))
     into(layout.buildDirectory.dir("generated/ontology/io/github/pramodthe/relatememory/ontology"))
 }
+// And for the memory graph viewer: the Python package's page (relate_memory/viewer).
+val copyViewer = tasks.register<Copy>("copyViewer") {
+    from(rootProject.file("../src/relate_memory/viewer/memory_graph.html"))
+    into(layout.buildDirectory.dir("generated/viewer/io/github/pramodthe/relatememory/viewer"))
+}
+
 sourceSets.main {
     resources.srcDir(copyOntology.map { layout.buildDirectory.dir("generated/ontology").get() })
+    resources.srcDir(copyViewer.map { layout.buildDirectory.dir("generated/viewer").get() })
 }
 
 tasks.test {

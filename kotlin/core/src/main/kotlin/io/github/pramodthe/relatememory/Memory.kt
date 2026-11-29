@@ -36,6 +36,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import io.github.pramodthe.relatememory.memory.graphData
+import io.github.pramodthe.relatememory.memory.graphPage
 
 /**
  * A message to save: [role] "user" or "assistant", and when it was written
@@ -239,6 +241,33 @@ class Memory private constructor(
     ): KnowledgeGraph = withContext(dispatcher) {
         knowledgeGraph(client.db, userId, includeEnded, includePreferences, includeMessages, limit, includeTraces)
     }
+
+    /**
+     * Return one user's memory as the graph viewer's data (what [graphHtml] draws).
+     *
+     * No LLM call. Reads all of the user's entities, facts (current and ended),
+     * preferences and chats; see [io.github.pramodthe.relatememory.memory.graphData].
+     *
+     * @return The data as JSON; its lists are empty for an empty memory.
+     */
+    suspend fun graphData(userId: String): JsonObject = withContext(dispatcher) { graphData(client.db, userId) }
+
+    /**
+     * Return one user's memory as an interactive graph, in one web page.
+     *
+     * The page needs no network. Show it in a WebView with JavaScript on
+     * (`loadDataWithBaseURL(null, html, "text/html", "utf-8", null)`) or save it
+     * as a file. Tap a person, place or arrow to see what memory knows and the
+     * words it came from; step the timeline back to see memory as it was after an earlier chat.
+     *
+     * @param title Shown top left, e.g. "Alice's memory".
+     * @param theme "light" or "dark"; null follows the system setting.
+     * @param embedded True hides the title (when the page sits inside an app).
+     * @return The HTML page.
+     * @throws IllegalArgumentException If [theme] is not "light", "dark" or null.
+     */
+    suspend fun graphHtml(userId: String, title: String = "Memory graph", theme: String? = null, embedded: Boolean = false): String =
+        withContext(dispatcher) { graphPage(graphData(client.db, userId), title, theme, embedded) }
 
     /**
      * Return the "maybe the same" pairs waiting for the user's answer.

@@ -26,6 +26,7 @@ from relate_memory.memory import (
     new_session_id, out_of_date_note,
 )
 from relate_memory.memory.analytics import GraphAnalysis, SimilarPair, analyze_user, similar_entities
+from relate_memory import viewer
 from relate_memory.ontology import Ontology, load_ontology
 from relate_memory.providers import (
     ChatModel, Embedder, LocalEmbedder, OpenAICompatibleLLM, OpenAIEmbedder, TokenCounter,
@@ -258,6 +259,57 @@ class Memory:
                 parts.append("<from_other_conversations>\n" + "\n".join(lines) + "\n</from_other_conversations>")
         parts.append(self.client.get_context(user_id, session_id, query, max_tokens=max_tokens))
         return "\n\n".join(p for p in parts if p)
+
+    def graph_data(self, user_id: str) -> dict[str, Any]:
+        """Return one user's memory as the graph viewer's data (what graph_html draws).
+
+        No LLM call. Reads all of the user's entities, facts (current and
+        ended), preferences and chats: see relate_memory.viewer.graph_data.
+
+        Args:
+            user_id: Whose memory, e.g. "alice".
+
+        Returns:
+            A JSON-ready dict of entities, facts, preferences, chats, the
+            latest answers and the "maybe the same" pairs; its lists are empty
+            for an empty memory.
+        """
+        return viewer.graph_data(self.client.db, user_id)
+
+    def graph_html(self, user_id: str, title: str = "Memory graph", theme: str | None = None,
+                   embedded: bool = False) -> str:
+        """Return one user's memory as an interactive graph, in one web page.
+
+        The page needs no network: save it, serve it, show it in a notebook
+        (IPython.display.HTML) or in Streamlit (components.html). Click a
+        person, place or arrow to see what memory knows and the words it came
+        from; step the timeline back to see memory as it was after an earlier chat.
+
+        Args:
+            user_id: Whose memory, e.g. "alice".
+            title: Shown top left, e.g. "Alice's memory".
+            theme: "light" or "dark"; None follows the viewer's system setting.
+            embedded: True hides the title (when the page sits inside an app).
+
+        Returns:
+            The HTML page.
+
+        Raises:
+            ValueError: If theme is not "light", "dark" or None.
+        """
+        return viewer.graph_page(self.graph_data(user_id), title=title, theme=theme, embedded=embedded)
+
+    def show_graph(self, user_id: str, path: str | None = None) -> str:
+        """Write one user's memory graph to a web page and open it in the browser.
+
+        Args:
+            user_id: Whose memory, e.g. "alice".
+            path: Where to write the page; None makes a temporary file.
+
+        Returns:
+            The path of the page written.
+        """
+        return str(viewer.show(self.graph_html(user_id), path))
 
     def analyze(self, user_id: str) -> GraphAnalysis:
         """Find the user's most important entities (PageRank) and their topics (Louvain).
