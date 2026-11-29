@@ -8,7 +8,7 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
-        mavenLocal() // your own build, if any (./gradlew publishToMavenLocal in kotlin/)
+        mavenLocal() // your own build, if any (./gradlew publishToMavenLocal in the repo's kotlin/)
         mavenCentral()
         maven("https://raw.githubusercontent.com/pramodthe/relate-memory/maven") // relate-memory
     }

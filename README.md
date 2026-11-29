@@ -196,7 +196,7 @@ Or use the ready-made agent: `memory.agent("alice").handle_turn("chat-1", "Hi!")
 
 With Google's [Agent Development Kit](https://google.github.io/adk-docs/),
 relate-memory is an ADK memory service (`pip install "relate-memory[adk]"`,
-Python 3.11+; full example in [examples/adk_agent.py](examples/adk_agent.py)):
+Python 3.11+; complete apps for Python, a desktop JVM and Android in [examples/google-adk](examples/google-adk/)):
 
 ```python
 from google.adk.runners import Runner
@@ -317,7 +317,7 @@ phone, where search runs with EmbeddingGemma on the phone's GPU.
 
 Quickstart, the Google ADK integration, using your own models, and how it
 stays in step with Python: [kotlin/README.md](kotlin/README.md). A complete
-Kotlin app with Google ADK: [examples/kotlin-adk](examples/kotlin-adk/).
+Kotlin app and a small Android app with Google ADK: [examples/google-adk](examples/google-adk/).
 
 ## How well it works
 
@@ -428,7 +428,7 @@ cd kotlin && ./gradlew :android:connectedAndroidTest   # the core tests on a con
 The Kotlin parity tests check that Kotlin gives exactly the Python output
 for the same inputs (prompts, parsing, ranking, formatting). CI also
 publishes the Kotlin packages locally and builds
-[examples/kotlin-adk](examples/kotlin-adk/), a separate app, from them.
+[examples/google-adk/kotlin](examples/google-adk/kotlin/), a separate app, from them.
 
 ## Repository
 
@@ -436,7 +436,7 @@ publishes the Kotlin packages locally and builds
 |---|---|
 | `src/relate_memory/` | the Python package (`integrations/adk.py`: Google ADK) |
 | `tests/` | Python tests |
-| `examples/` | `quickstart.py`, `own_agent.py`, `adk_agent.py` (Google ADK), `kotlin-adk/` (Google ADK for Kotlin, a separate app) |
+| `examples/` | `quickstart.py`, `own_agent.py`, and `google-adk/`: Google ADK apps for Python, a desktop JVM and Android |
 | `docs/` | [agent guide](docs/agent-guide.md), [how it works](docs/how-it-works.md) |
 | `kotlin/core/` | the Kotlin library (JVM) and its tests |
 | `kotlin/android/` | the Android library: core + Relate built for Android |

@@ -1,7 +1,7 @@
 """A Google ADK agent with relate-memory: it learns in one chat and remembers in the next.
 
-    pip install "relate-memory[adk]"
-    python examples/adk_agent.py
+    pip install "relate-memory[adk] @ git+https://github.com/pramodthe/relate-memory@v0.1.0"
+    python agent.py
 
 The model: Gemini if GOOGLE_API_KEY is set, else any OpenAI-compatible API
 from OPENAI_API_KEY, OPENAI_BASE_URL and LLM_MODEL (ADK's own OpenAILlm).

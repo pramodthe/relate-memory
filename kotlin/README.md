@@ -56,7 +56,7 @@ cd relate-memory/kotlin
 RELATE_MEMORY_JVM_ONLY=1 ./gradlew publishToMavenLocal   # core and adk only
 ```
 
-[examples/kotlin-adk](../examples/kotlin-adk/) is a separate app that uses
+[examples/google-adk](../examples/google-adk/) has separate apps (desktop and Android) that use
 only the packages.
 
 ## Quickstart
@@ -145,7 +145,7 @@ val runner = InMemoryRunner(agent = agent, appName = "my_app", memoryService = m
 `PreloadMemoryTool`, memory's tools, and `rememberTurn` as its after-agent
 callback. To build your own `LlmAgent`, add those three yourself (`tools()`,
 `agentInstruction(...)`, `rememberTurn`). A complete app:
-[examples/kotlin-adk](../examples/kotlin-adk/).
+[examples/google-adk](../examples/google-adk/) (a desktop app and a small Android app).
 
 - **Recall:** ADK's `PreloadMemoryTool` and `LoadMemoryTool` get the current
   facts and preferences that match, how similar questions were answered

@@ -32,5 +32,5 @@ jobs:
         working-directory: kotlin
       # The packages work on their own: publish them locally, then build the example app,
       # a separate Gradle project that uses only the packages.
-      - run: ./gradlew publishToMavenLocal && ./gradlew -p ../examples/kotlin-adk build
+      - run: ./gradlew publishToMavenLocal && ./gradlew -p ../examples/google-adk/kotlin build
         working-directory: kotlin

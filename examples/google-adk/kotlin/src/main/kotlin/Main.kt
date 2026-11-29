@@ -1,7 +1,7 @@
 /*
  * A Google ADK (for Kotlin) agent with relate-memory: it learns in one chat and remembers in the next.
  *
- *     ./gradlew run      (or, from this repo: ../../kotlin/gradlew -p . run)
+ *     ./gradlew run      (or, from this repo: ../../../kotlin/gradlew -p . run)
  *
  * The model: any OpenAI-compatible API from OPENAI_API_KEY, OPENAI_BASE_URL and
  * LLM_MODEL (ADK's own ChatCompletions). Memory is set up from the environment
