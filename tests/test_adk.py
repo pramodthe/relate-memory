@@ -202,3 +202,45 @@ def test_an_answer_built_on_a_changed_fact_is_marked_out_of_date(service: Relate
     memory.add("Correction: Tokyo is not in the USA, it's in Japan.", user_id=user, session_id="s0")
     answer = next(t for t in searched(service, "Which country is Tokyo in?") if t.startswith("Tokyo is in the USA."))
     assert "[out of date:" in answer and "Japan" in answer
+
+
+def test_the_ready_made_agent_learns_recalls_and_reports_each_turn(service: RelateMemoryService) -> None:
+    REQUESTS.clear()
+    turns = []
+    agent = service.agent(ScriptedModel(), instruction="You are a travel assistant.", on_remembered=turns.append)
+    sessions = InMemorySessionService()
+    runner = Runner(agent=agent, app_name=APP, session_service=sessions, memory_service=service)
+
+    async def scenario() -> str:
+        await ask(runner, sessions, "alice", "My sister Anna recommended Hotel Granvia in Kyoto.")
+        return await ask(runner, sessions, "alice", "Which hotel did my sister recommend?")
+
+    assert "Hotel Granvia" in asyncio.run(scenario())
+    assert len(turns) == 2 and all(t.trace_id for t in turns)
+    assert [c.name for c in turns[1].calls] == ["get_entity_relations"]
+    prompt = prompt_text(REQUESTS[-1])
+    assert "You are a travel assistant." in prompt and "How to use this memory:" in prompt
+    assert "Anna RECOMMENDED Hotel Granvia" in prompt
+
+
+def test_a_chat_adk_does_not_have_starts_with_memorys_copy_of_it(service: RelateMemoryService) -> None:
+    first = "My sister Anna recommended Hotel Granvia in Kyoto."
+
+    async def scenario() -> list[str]:
+        sessions = InMemorySessionService()
+        runner = Runner(agent=service.agent(ScriptedModel()), app_name=APP, session_service=sessions, memory_service=service)
+        await service.open_session(sessions, app_name=APP, user_id="alice", session_id="chat-1")
+        await ask(runner, sessions, "alice", first, session_id="chat-1")
+        # A restart: a new session service, which has never seen chat-1.
+        sessions = InMemorySessionService()
+        runner = Runner(agent=service.agent(ScriptedModel()), app_name=APP, session_service=sessions, memory_service=service)
+        session = await service.open_session(sessions, app_name=APP, user_id="alice", session_id="chat-1")
+        REQUESTS.clear()
+        await ask(runner, sessions, "alice", "Thanks!", session_id="chat-1")
+        return [e.content.parts[0].text for e in session.events]
+
+    assert asyncio.run(scenario())[:2] == [first, "Noted."]
+    # The model saw the conversation so far, and memory kept each message once.
+    assert any(p.text == first for c in REQUESTS[0].contents for p in c.parts or [])
+    assert [m.content for m in service.memory.conversation(service.user_id(APP, "alice"), "chat-1")] == [
+        first, "Noted.", "Thanks!", "Noted."]

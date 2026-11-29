@@ -27,5 +27,9 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :core:test
+      - run: ./gradlew :core:test :adk:test
+        working-directory: kotlin
+      # The packages work on their own: publish them locally, then build the example app,
+      # a separate Gradle project that uses only the packages.
+      - run: ./gradlew publishToMavenLocal && ./gradlew -p ../examples/kotlin-adk build
         working-directory: kotlin

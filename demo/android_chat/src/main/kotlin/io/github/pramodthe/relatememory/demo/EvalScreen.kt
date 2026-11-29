@@ -16,6 +16,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -51,6 +52,14 @@ fun EvalScreen(state: UiState, model: ChatViewModel, modifier: Modifier, open: (
                         "checked for what was stored. Each scenario has its own user, so they never mix.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Which agent answers: relate-memory's own, or one built with Google ADK for Kotlin
+                // (the chat uses the same one). Each keeps its own results; memory is the same.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val idle = eval.running == null && !state.busy
+                    Text("Agent:", style = MaterialTheme.typography.labelMedium)
+                    FilterChip(selected = !state.adk, onClick = { model.useAdk(false) }, enabled = idle, label = { Text("Own agent") })
+                    FilterChip(selected = state.adk, onClick = { model.useAdk(true) }, enabled = idle, label = { Text("Google ADK") })
+                }
                 Text(eval.summary, style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (eval.running == null) {

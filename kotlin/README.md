@@ -6,32 +6,58 @@ queries and the same prompts, so a memory file works with both languages.
 **Status:** the library and its tests run on desktop JVMs (macOS, Linux,
 Windows) and on Android phones (arm64, Android 12+): the same tests pass on
 both. Relate has no official Android build yet, so it is built from source
-(see [Relate on Android](#relate-on-android)). No published packages yet.
+(see [Relate on Android](#relate-on-android)). The packages come from this repo on GitHub (see [Install](#install)).
 
 ## Install
 
-There is no Maven package yet: build it from this repo (Java 21).
+Three packages (Java 21), group `io.github.pramodthe`, version `0.1.0`:
+
+| Package | What it is |
+|---|---|
+| `relate-memory-core` | the memory (JVM); add Relate's client `ai.relatedb:relate` next to it |
+| `relate-memory-android` | core plus Relate built for Android (arm64, Android 12+), in one package |
+| `relate-memory-adk` | memory for Google ADK for Kotlin (brings core and ADK; see [Google ADK](#google-adk)) |
+
+They come from this repo on GitHub (its `maven` branch is a Maven folder), so
+add it to your repositories, in `settings.gradle.kts`:
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://raw.githubusercontent.com/pramodthe/relate-memory/maven") // relate-memory
+    }
+}
+```
+
+Then, in the app's `build.gradle.kts`:
+
+```kotlin
+dependencies {
+    // A desktop or server JVM:
+    implementation("io.github.pramodthe:relate-memory-core:0.1.0")
+    implementation("ai.relatedb:relate:1.4.0")
+    // Or an Android app (no separate Relate):
+    implementation("io.github.pramodthe:relate-memory-android:0.1.0")
+    // With Google ADK, add:
+    implementation("io.github.pramodthe:relate-memory-adk:0.1.0")
+}
+```
+
+To build them yourself (e.g. to try a change in your app), put them in your
+local Maven repository and add `mavenLocal()` to your app's repositories:
 
 ```bash
 git clone https://github.com/pramodthe/relate-memory
 cd relate-memory/kotlin
-./gradlew :core:test          # 42 tests, offline, about 5 seconds (no Android needed)
-./gradlew :core:jar           # core/build/libs/core-0.1.0.jar
+./gradlew :core:test :adk:test               # offline, no Android needed
+./gradlew publishToMavenLocal                # all three into ~/.m2 (Android: build Relate first, below)
+RELATE_MEMORY_JVM_ONLY=1 ./gradlew publishToMavenLocal   # core and adk only
 ```
 
-In your app, add the jar plus Relate's Java client. The library doesn't
-bundle Relate: on a desktop JVM use the Maven jar, on Android the Android build.
-
-```kotlin
-dependencies {
-    implementation(files("libs/core-0.1.0.jar"))
-    implementation("ai.relatedb:relate:1.4.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("org.snakeyaml:snakeyaml-engine:2.9")
-}
-```
+[examples/kotlin-adk](../examples/kotlin-adk/) is a separate app that uses
+only the packages.
 
 ## Quickstart
 
@@ -97,6 +123,54 @@ The same as Python's `Memory`, in Kotlin style:
 | `record_turn`, `set_feedback`, `agent` | `recordTurn`, `setFeedback`, `agent` |
 | `duplicates`, `settle_duplicate` | `duplicates`, `settleDuplicate` |
 | `delete_session`, `forget`, `close` | `deleteSession`, `forget`, `close` |
+
+## Google ADK
+
+With Google's Agent Development Kit for Kotlin (`com.google.adk:google-adk-kotlin-core`,
+JVM and Android), relate-memory is an ADK memory service: the `:adk` module
+(`./gradlew :adk:test`, `./gradlew :adk:jar`). It is the same integration as
+Python's `relate_memory.integrations.adk`:
+
+```kotlin
+val memoryService = RelateMemoryService(Memory.open("memory.rl", llm = myLlm, embedder = myEmbedder))
+val agent = memoryService.agent(
+    // Any OpenAI-compatible API (ADK's own ChatCompletions), or a Gemini model.
+    model = ChatCompletions(name = "my-model", apiKey = key, httpOptions = HttpOptions(baseUrl = url)),
+    instruction = "You are a helpful assistant.",
+)
+val runner = InMemoryRunner(agent = agent, appName = "my_app", memoryService = memoryService)
+```
+
+`agent()` is a plain ADK `LlmAgent` with three things added: ADK's
+`PreloadMemoryTool`, memory's tools, and `rememberTurn` as its after-agent
+callback. To build your own `LlmAgent`, add those three yourself (`tools()`,
+`agentInstruction(...)`, `rememberTurn`). A complete app:
+[examples/kotlin-adk](../examples/kotlin-adk/).
+
+- **Recall:** ADK's `PreloadMemoryTool` and `LoadMemoryTool` get the current
+  facts and preferences that match, how similar questions were answered
+  before, and the matching messages from earlier chats, dated. A message is
+  marked when what it said, or what an answer relied on, has since changed;
+  an answer the user marked 👍 says so, and one marked 👎 is never shown
+  again. `tools()` adds memory's own tools.
+- **Learning:** `rememberTurn` saves each turn, learns facts and preferences
+  from it, and records how it was answered (reasoning memory, 👍/👎 with
+  `setFeedback`). `addSessionToMemory(session)` works too.
+- Each ADK user has their own memory, per app (`shareAcrossApps = true` for
+  one memory across apps). `deleteMemory(appName, userId, id)` removes a
+  message (ADK for Kotlin's memory interface has no delete of its own).
+- `agent(..., onRemembered = { turn -> })` is called after each turn with what
+  was saved and learned and the turn's trace id (for 👍/👎).
+  `openSession(sessions, appName, userId, sessionId)` starts an ADK session
+  with a chat's earlier messages from memory (ADK's in-memory sessions are
+  gone after a restart; memory keeps every chat).
+- **Android:** an app that depends on `:adk` gets ADK's Android build (it keeps
+  sessions with Room and AppSearch). Two of Google's libraries ship the same
+  metadata file, so add `packaging { resources.excludes += listOf("META-INF/INDEX.LIST",
+  "META-INF/DEPENDENCIES") }` to the app.
+- The live evaluation runs the 15 evaluation scenarios through an ADK agent
+  on a real LLM: `RELATE_MEMORY_LIVE=1 ./gradlew :adk:test --tests '*LiveAdkEvaluation*'`
+  (the LLM from `.env`; embeddings from `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL`).
 
 ## How it stays the same as Python
 

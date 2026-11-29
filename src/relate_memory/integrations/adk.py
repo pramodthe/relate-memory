@@ -2,21 +2,21 @@
 
 An ADK agent gets this memory in three ways, from one object:
 
-    from google.adk.agents import LlmAgent
     from google.adk.runners import Runner
     from google.adk.sessions import InMemorySessionService
-    from google.adk.tools import preload_memory
     from relate_memory import Memory
     from relate_memory.integrations.adk import RelateMemoryService
 
     memory_service = RelateMemoryService(Memory("memory.rl"))
-    agent = LlmAgent(
-        name="assistant", model="gemini-2.5-flash", instruction="You are a helpful assistant.",
-        tools=[preload_memory, *memory_service.tools()],     # recall
-        after_agent_callback=memory_service.remember_turn,   # learning
-    )
+    agent = memory_service.agent("gemini-2.5-flash", instruction="You are a helpful assistant.")
     runner = Runner(agent=agent, app_name="my_app", session_service=InMemorySessionService(),
                     memory_service=memory_service)
+
+agent() is a plain LlmAgent with three things added; to build your own, add them yourself:
+
+    LlmAgent(..., instruction=lambda ctx: "You are a helpful assistant.\n\n" + memory_service.instruction(),
+             tools=[preload_memory, *memory_service.tools()],     # recall
+             after_agent_callback=memory_service.remember_turn)   # learning
 
 - Recall: ADK's `preload_memory` (and `load_memory`) tools ask the memory
   service; it answers with the current facts and preferences that match, how
@@ -40,18 +40,23 @@ Needs `pip install "relate-memory[adk]"` (google-adk, Python 3.11+).
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from google.adk.agents import LlmAgent
 from google.adk.events import Event
 from google.adk.memory.base_memory_service import (
     BaseMemoryService,
     SearchMemoryResponse,
 )
 from google.adk.memory.memory_entry import MemoryEntry
-from google.adk.sessions import Session
+from google.adk.sessions import BaseSessionService, Session
+from google.adk.tools import preload_memory
 from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.tool_context import ToolContext
 from google.genai import types
@@ -62,7 +67,7 @@ from relate_memory.agent.tools import MemoryTools, ToolCall
 from relate_memory.ingestion import ConversationSummarizer
 from relate_memory.memory import out_of_date_note, past_tasks_block
 from relate_memory.memory.preferences import preferences_block
-from relate_memory.memory_api import Memory
+from relate_memory.memory_api import AddResult, Memory
 
 # How to read what memory shows, from relate-memory's own agent prompt (one source for both).
 GUIDE = "How to use this memory:" + SYSTEM_PROMPT.split("How to use this memory:", 1)[1].split("{tools_guide}", 1)[0]
@@ -71,6 +76,25 @@ GUIDE = "How to use this memory:" + SYSTEM_PROMPT.split("How to use this memory:
 # session_id, add_memory).
 LOOSE_EVENTS = "adk-events"
 EXPLICIT_MEMORIES = "adk-memories"
+# Invocation id of the earlier messages open_session puts in a new ADK session:
+# not a turn of this run, so remember_turn never saves them again.
+EARLIER = "relate-memory-earlier"
+
+
+@dataclass
+class RememberedTurn:
+    """What RelateMemoryService.remember saved for one turn.
+
+    Attributes:
+        saved: The turn's saved messages and what memory learned from them.
+        trace_id: The turn's reasoning trace, for Memory.set_feedback (👍/👎);
+            None if the turn had no question and answer to record.
+        calls: The turn's tool calls, round by round, as recorded. Empty if none.
+    """
+
+    saved: AddResult
+    trace_id: str | None
+    calls: list[ToolCall]
 
 
 class RelateMemoryService(BaseMemoryService):
@@ -134,6 +158,89 @@ class RelateMemoryService(BaseMemoryService):
         """
         today = (now or datetime.now().astimezone()).strftime("%A %Y-%m-%d %H:%M")
         return f"Today is {today}. Messages from memory show the date they were written.\n\n{GUIDE.strip()}\n{TOOLS_GUIDE}"
+
+    def agent(
+        self,
+        model: Any,
+        *,
+        name: str = "assistant",
+        instruction: str = "You are a helpful assistant.",
+        tools: Sequence[Any] = (),
+        on_remembered: Callable[[RememberedTurn], Awaitable[None] | None] | None = None,
+    ) -> LlmAgent:
+        """Return an ADK agent with this memory: what memory knows in its prompt, memory's tools, and learning.
+
+        The agent gets ADK's preload_memory (each turn, what memory knows about
+        the message goes in the prompt), memory's own tools, your `tools`, and
+        memory's learning callback (each turn is saved and learned from). Its
+        instruction is yours followed by memory's guidance, dated each turn.
+        For other LlmAgent options (sub-agents, more callbacks), build the
+        LlmAgent yourself with tools(), instruction() and remember_turn.
+
+        Args:
+            model: Any ADK model, e.g. "gemini-2.5-flash" or
+                OpenAILlm(model="my-model", api_key=key, base_url=url).
+            name: The agent's name, e.g. "assistant".
+            instruction: The agent's own instruction, e.g. "You are a friendly travel assistant.".
+            tools: The agent's other tools, given after memory's. Empty by default.
+            on_remembered: Called (or awaited) after each turn is saved, with what
+                was saved and learned and the trace id (e.g. to show what memory
+                learned, or for Memory.set_feedback); None for none.
+
+        Returns:
+            The agent, for ADK's Runner (with this service as its memory_service).
+        """
+        async def after_agent(callback_context: Any) -> None:
+            turn = await self.remember(callback_context)
+            if turn is not None and on_remembered is not None:
+                result = on_remembered(turn)
+                if inspect.isawaitable(result):
+                    await result
+
+        base = instruction.rstrip()
+        return LlmAgent(
+            name=name, model=model,
+            # A function, not a string: ADK fills {placeholders} in instruction strings.
+            instruction=lambda ctx: f"{base}\n\n{self.instruction()}",
+            tools=[preload_memory, *self.tools(), *tools],
+            after_agent_callback=after_agent if on_remembered is not None else self.remember_turn,
+        )
+
+    async def open_session(
+        self, session_service: BaseSessionService, *, app_name: str, user_id: str, session_id: str,
+        agent_name: str = "assistant",
+    ) -> Session:
+        """Return the ADK session for one of memory's chats, started with the chat's earlier messages.
+
+        ADK's session service may not have a chat that memory has (its
+        InMemorySessionService forgets everything on a restart). Then the
+        session is created with memory's copy of the chat's messages, so the
+        model sees the conversation so far; they are not saved to memory
+        again. A session ADK already has is returned as it is.
+
+        Args:
+            session_service: ADK's session service, e.g. runner.session_service.
+            app_name: The ADK app, e.g. "my_app".
+            user_id: The ADK user, e.g. "alice".
+            session_id: The chat, e.g. "chat-1".
+            agent_name: The name of the agent the earlier answers are from, e.g. "assistant".
+
+        Returns:
+            The session, with memory's messages of the chat if it was new (none for a new chat).
+        """
+        session = await session_service.get_session(app_name=app_name, user_id=user_id, session_id=session_id)
+        if session is not None:
+            return session
+        session = await session_service.create_session(app_name=app_name, user_id=user_id, session_id=session_id)
+        earlier = await asyncio.to_thread(self.memory.conversation, self.user_id(app_name, user_id), session_id)
+        for m in earlier:
+            by_user = m.role == "user"
+            await session_service.append_event(session, Event(
+                invocation_id=EARLIER, author="user" if by_user else agent_name,
+                content=types.Content(role="user" if by_user else "model", parts=[types.Part.from_text(text=m.content)]),
+                timestamp=m.created_at.timestamp() if m.created_at else time.time(),
+            ))
+        return session
 
     def user_id(self, app_name: str, user_id: str) -> str:
         """Return the memory user id for an ADK app and user, e.g. "my_app:alice"."""
@@ -320,16 +427,33 @@ class RelateMemoryService(BaseMemoryService):
     async def remember_turn(self, callback_context: Any) -> None:
         """After-agent callback: save the turn, learn from it, and record how it was answered.
 
-        Saves the turn's messages (the user's and the agent's, with text) to
-        memory and learns from them, then records the turn in reasoning
-        memory: the question, the answer, and the tools called (memory's own,
-        with what they found and whether they led to the answer, and any
-        other tool). Use it as the agent's `after_agent_callback` (with
-        sub-agents, it saves each turn once). It never changes the agent's
-        answer.
+        Use it as the agent's `after_agent_callback` (with sub-agents, it
+        saves each turn once). It never changes the agent's answer. See
+        remember().
 
         Args:
             callback_context: ADK's callback context for the turn.
+        """
+        await self.remember(callback_context)
+        return None
+
+    async def remember(self, callback_context: Any) -> RememberedTurn | None:
+        """Save the turn's messages, learn from them, and record the turn in reasoning memory.
+
+        Saves the turn's messages (the user's and the agent's, with text) to
+        memory and learns from them, then records the question, the answer,
+        and the tools called (memory's own, with what they found and whether
+        they led to the answer, and any other tool). With sub-agents, each
+        turn is saved once. Call it from your own after-agent callback to get
+        what was saved (e.g. to show what memory learned, or the trace id for
+        👍/👎); that callback must return None, or ADK replaces the answer.
+
+        Args:
+            callback_context: ADK's callback context for the turn.
+
+        Returns:
+            What was saved; None if the turn was already saved or has no
+            message with text.
         """
         session = callback_context.session
         user = self.user_id(session.app_name, session.user_id)
@@ -339,19 +463,24 @@ class RelateMemoryService(BaseMemoryService):
         self._remembered[invocation] = None
         while len(self._remembered) > 1000:  # remember only the latest turns
             del self._remembered[next(iter(self._remembered))]
-        events = [e for e in session.events if e.invocation_id == invocation]
-        messages = _messages(events)
-        if not messages:
-            return None
-        async with self._lock:
-            saved = await asyncio.to_thread(self.memory.add, messages, user, session.id, self.learn)
-        question = next((m for m in saved.messages if m.role == "user"), None)
-        reply = next((m["content"] for m in reversed(messages) if m["role"] == "assistant"), None)
-        if question is not None and reply is not None:
+        try:
+            events = [e for e in session.events if e.invocation_id == invocation]
+            messages = _messages(events)
+            if not messages:
+                return None
+            async with self._lock:
+                saved = await asyncio.to_thread(self.memory.add, messages, user, session.id, self.learn)
+            question = next((m for m in saved.messages if m.role == "user"), None)
+            reply = next((m["content"] for m in reversed(messages) if m["role"] == "assistant"), None)
+            if question is None or reply is None:
+                return RememberedTurn(saved, None, [])
             calls = self._turn_calls(invocation, events)
             started = datetime.fromtimestamp(events[0].timestamp, tz=UTC)
-            await asyncio.to_thread(self.memory.record_turn, user, session.id, question, reply, calls, started)
-        return None
+            trace_id = await asyncio.to_thread(self.memory.record_turn, user, session.id, question, reply, calls, started)
+            return RememberedTurn(saved, trace_id, calls)
+        finally:
+            for key in [k for k in self._calls if k[0] == invocation]:  # what is left of this turn
+                del self._calls[key]
 
     def _turn_calls(self, invocation: str, events: list[Event]) -> list[ToolCall]:
         """The turn's tool calls, round by round (one model reply = one round)."""
@@ -369,9 +498,6 @@ class RelateMemoryService(BaseMemoryService):
                     call = ToolCall(fc.name or "", json.dumps(fc.args or {}, default=str), result, found=bool(results.get(fc.id)))
                 call.step = step
                 calls.append(call)
-        # Drop what is left of this turn (calls without a matching event).
-        for key in [k for k in self._calls if k[0] == invocation]:
-            del self._calls[key]
         return calls
 
 

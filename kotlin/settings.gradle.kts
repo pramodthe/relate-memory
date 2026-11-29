@@ -20,6 +20,7 @@ dependencyResolutionManagement {
 }
 
 include(":core")
+include(":adk") // Google ADK integration (relate-memory as an ADK memory service)
 
 // The Android library and the phone demo need the Android SDK (local.properties
 // or ANDROID_HOME) and Relate built for Android (scripts/build-relate-android.sh).

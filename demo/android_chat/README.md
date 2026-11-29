@@ -13,7 +13,7 @@ look at the knowledge graph.
   corrected facts in grey.
 - **Memory**: facts, what used to be true, preferences, tool use, the chats;
   delete a chat or forget everything.
-- **Eval**: the memory evaluation (10 scenarios, the same ones used to
+- **Eval**: the memory evaluation (15 scenarios, the same ones used to
   test the Python package), run as real chats you can watch. Each scenario tells
   the agent a short story (corrections, changes, role words, duplicates,
   preferences...), then asks questions in new chats; each answer is marked ✅
@@ -21,6 +21,11 @@ look at the knowledge graph.
   stored. Each scenario has its own user, so they never mix; open a
   scenario's chats, graph or memory from its card, and "My memory" goes back
   to yours. Results are kept on the phone (`eval_results.json`).
+  **Agent** picks who answers, in the evaluation and the chat: the app's own
+  agent, or one built with Google ADK for Kotlin (ADK's `LlmAgent` with ADK's
+  OpenAI-compatible model, `PreloadMemoryTool`, memory's tools and its
+  learning callback, from the `:adk` module). Both use the same memory; each
+  keeps its own results.
 
 The memory is a Relate file in the app's own storage (`memory.rl`).
 

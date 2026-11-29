@@ -220,6 +220,25 @@ class Agent(
     }
 }
 
+/**
+ * Return guidance for an agent built with another framework: how to read memory and use its tools.
+ *
+ * Today's date (memory shows the date of each message, so the model can judge
+ * what is current), how to treat what memory shows (preferences, similar past
+ * tasks, who said a fact, facts that changed or were corrected, out-of-date
+ * messages), and when memory's tools are worth calling. The same guidance as
+ * this library's own agent, without its memory block. Has no curly braces, so
+ * it is safe in instruction templates (such as Google ADK's).
+ *
+ * @param now The date to give as today, e.g. OffsetDateTime.now() (the default).
+ * @return The guidance, to add to the agent's instruction.
+ */
+fun memoryGuidance(now: OffsetDateTime = OffsetDateTime.now()): String {
+    val guide = "How to use this memory:" +
+        AgentPrompts.SYSTEM_PROMPT.substringAfter("How to use this memory:").substringBefore("{tools_guide}")
+    return "Today is ${now.format(TODAY)}. Messages from memory show the date they were written.\n\n${guide.trim()}\n${AgentPrompts.TOOLS_GUIDE}"
+}
+
 /** The agent's system prompt: today's date, the memory block, and the tools guide if it has tools. */
 internal fun systemPrompt(today: OffsetDateTime, context: String, useTools: Boolean): String =
     pyFormat(AgentPrompts.SYSTEM_PROMPT, mapOf(

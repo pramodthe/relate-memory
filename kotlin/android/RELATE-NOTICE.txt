@@ -1,0 +1,8 @@
+relate-memory-android includes Relate (https://github.com/relatedb/relate),
+Copyright the Relate authors, under the Apache License 2.0 (LICENSE-relate.txt):
+the engine built for Android arm64 (librelate_ffi.so) and its Java client.
+
+Built from Relate's source (v1.4.0) by kotlin/scripts/build-relate-android.sh in
+https://github.com/pramodthe/relate-memory. One change: the Java client's
+NativeLoader loads the library by name on Android
+(kotlin/scripts/android-nativeloader.patch). The engine is unchanged.

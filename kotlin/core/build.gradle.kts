@@ -2,14 +2,32 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
     `java-library`
+    `maven-publish`
 }
 
 group = "io.github.pramodthe"
 version = "0.1.0"
 
+description = "Long-term memory for AI agents as a graph in one local Relate file (Kotlin, JVM and Android)."
+
 kotlin {
     jvmToolchain(21)
 }
+
+java {
+    withSourcesJar()
+    withJavadocJar()
+}
+
+// io.github.pramodthe:relate-memory-core. Relate's client is not a dependency: on a
+// desktop JVM add ai.relatedb:relate, on Android use relate-memory-android.
+publishing {
+    publications.register<MavenPublication>("maven") {
+        artifactId = "relate-memory-core"
+        from(components["java"])
+    }
+}
+apply(from = rootProject.file("gradle/publish.gradle.kts"))
 
 dependencies {
     api(libs.coroutines.core)

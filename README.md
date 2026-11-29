@@ -49,11 +49,15 @@ What makes it different:
 
 ### Install
 
-Python 3.10 or newer. From GitHub (no PyPI needed):
+Python 3.10 or newer. From GitHub (no PyPI needed), at a release tag:
 
 ```bash
-pip install "git+https://github.com/pramodthe/relate-memory"
+pip install "relate-memory @ git+https://github.com/pramodthe/relate-memory@v0.1.0"
+pip install "relate-memory[adk] @ git+https://github.com/pramodthe/relate-memory@v0.1.0"   # with Google ADK
 ```
+
+Each [GitHub release](https://github.com/pramodthe/relate-memory/releases) also
+has the wheel, to install from a file.
 
 or clone it to read, run and change it:
 
@@ -136,15 +140,16 @@ Python 3.11+; full example in `examples/adk_agent.py`):
 from relate_memory.integrations.adk import RelateMemoryService
 
 memory_service = RelateMemoryService(Memory("memory.rl"))
-agent = LlmAgent(
-    name="assistant", model="gemini-2.5-flash",        # or OpenAILlm(model=, api_key=, base_url=)
-    instruction=lambda ctx: "You are a helpful assistant.\n\n" + memory_service.instruction(),
-    tools=[preload_memory, *memory_service.tools()],   # recall
-    after_agent_callback=memory_service.remember_turn, # learning
-)
+agent = memory_service.agent("gemini-2.5-flash",        # or OpenAILlm(model=, api_key=, base_url=)
+                             instruction="You are a helpful assistant.")
 runner = Runner(agent=agent, app_name="my_app", session_service=InMemorySessionService(),
                 memory_service=memory_service)
 ```
+
+`agent()` is a plain ADK `LlmAgent` with three things added: ADK's
+`preload_memory`, memory's tools, and `remember_turn` as its after-agent
+callback. To build your own `LlmAgent` (sub-agents, more callbacks), add
+those three yourself (`tools()`, `instruction()`, `remember_turn`).
 
 - **Recall:** ADK's `preload_memory` and `load_memory` get the current facts
   and preferences that match, how similar questions were answered before,
@@ -159,6 +164,12 @@ runner = Runner(agent=agent, app_name="my_app", session_service=InMemorySessionS
 - Each ADK user has their own memory, per app (`share_across_apps=True` for
   one memory across apps). `instruction()` tells the model how to read what
   memory shows and when its tools are worth calling.
+- `agent(..., on_remembered=f)` calls `f` after each turn with what was saved
+  and learned and the turn's trace id (for 👍/👎). `open_session(...)` starts
+  an ADK session with a chat's earlier messages from memory (ADK's in-memory
+  sessions are gone after a restart; memory keeps every chat).
+- **Kotlin:** the same integration for ADK for Kotlin (JVM and Android), in
+  the `:adk` module: [kotlin/README.md](kotlin/README.md#google-adk).
 
 ### API
 
@@ -216,8 +227,10 @@ model; an OpenAI-compatible client is included.
   so `kotlin/scripts/build-relate-android.sh` builds it from source (no
   engine changes). Tested on a Snapdragon 8 Elite phone.
 
-There is no Maven package yet: build it from this repo. Setup, quickstart
-and how it stays in step with Python: [kotlin/README.md](kotlin/README.md).
+The packages (`relate-memory-core`, `relate-memory-android`, `relate-memory-adk`)
+come from this repo on GitHub: add `maven("https://raw.githubusercontent.com/pramodthe/relate-memory/maven")`
+to your repositories. Setup, quickstart and how it stays in step with Python:
+[kotlin/README.md](kotlin/README.md).
 
 ## Demos
 
@@ -233,7 +246,8 @@ and how it stays in step with Python: [kotlin/README.md](kotlin/README.md).
 
 - **[Phone chat](demo/android_chat/)** (Android): the same on a phone, with
   the memory file on the phone and a drawn knowledge graph, plus an Eval tab
-  that runs the memory evaluation as real chats you can watch.
+  that runs the memory evaluation as real chats you can watch, with the
+  app's own agent or a Google ADK agent.
 
 To query a memory file yourself, use the Relate CLI
 ([relatedb.ai](https://relatedb.ai)) read-only (a file has one writer at a
@@ -279,7 +293,7 @@ search and preferences work on the phone; for learning facts, a cloud model
 |---|---|
 | `src/relate_memory/` | the Python package |
 | `tests/` | Python tests |
-| `examples/` | `quickstart.py`, `own_agent.py`, `adk_agent.py` (Google ADK) |
+| `examples/` | `quickstart.py`, `own_agent.py`, `adk_agent.py` (Google ADK), `kotlin-adk/` (Google ADK for Kotlin, a separate app) |
 | `docs/` | [agent guide](docs/agent-guide.md), [how it works](docs/how-it-works.md) |
 | `kotlin/core/` | the Kotlin library (JVM) and its tests |
 | `kotlin/android/` | the Android library: core + Relate built for Android |

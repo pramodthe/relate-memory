@@ -32,6 +32,10 @@ kotlin/**/build/
 *.so
 kotlin/local.properties
 demo/android_chat/build/
+examples/kotlin-adk/.gradle/
+examples/kotlin-adk/.kotlin/
+examples/kotlin-adk/build/
+examples/kotlin-adk/*.rl
 # Local on-device experiments in the phone demo (not part of the repo)
 demo/android_chat/src/debug/
 demo/android_chat/local.gradle.kts

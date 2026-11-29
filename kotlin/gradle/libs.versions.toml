@@ -6,6 +6,7 @@ okhttp = "4.12.0"
 snakeyaml = "2.9"
 relate = "1.4.0"
 junit = "5.11.4"
+adk = "1.6.0"
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -15,6 +16,8 @@ snakeyaml-engine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "s
 relate = { module = "ai.relatedb:relate", version.ref = "relate" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+adk-core = { module = "com.google.adk:google-adk-kotlin-core", version.ref = "adk" }
+adk-openai = { module = "com.google.adk:google-adk-kotlin-integrations-openai", version.ref = "adk" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

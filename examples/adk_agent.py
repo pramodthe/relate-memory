@@ -16,11 +16,9 @@ from __future__ import annotations
 import asyncio
 import os
 
-from google.adk.agents import LlmAgent
 from google.adk.integrations.openai import OpenAILlm
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
-from google.adk.tools import preload_memory
 from google.genai import types
 
 from relate_memory import Memory
@@ -39,13 +37,8 @@ def model():
 async def main() -> None:
     with Memory.from_env("adk_example.rl") as memory:
         memory_service = RelateMemoryService(memory)
-        agent = LlmAgent(
-            name="assistant",
-            model=model(),
-            instruction=lambda ctx: "You are a friendly travel assistant.\n\n" + memory_service.instruction(),
-            tools=[preload_memory, *memory_service.tools()],     # recall: memory in the prompt, and its tools
-            after_agent_callback=memory_service.remember_turn,   # learning: save each turn, learn facts
-        )
+        # An LlmAgent with memory in its prompt, memory's tools, and learning after each turn.
+        agent = memory_service.agent(model(), instruction="You are a friendly travel assistant.")
         sessions = InMemorySessionService()
         runner = Runner(agent=agent, app_name=APP, session_service=sessions, memory_service=memory_service)
 

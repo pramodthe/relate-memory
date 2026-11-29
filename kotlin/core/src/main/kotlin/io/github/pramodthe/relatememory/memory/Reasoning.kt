@@ -85,6 +85,15 @@ data class ToolStats(
 /** An earlier question like a new one, with the tool calls that found its answer (never empty). */
 data class PastTask(val trace: Trace, val usefulCalls: List<ToolCallRecord>)
 
+/**
+ * What is known about an answer the agent gave: the user's verdict, and whether it is still current.
+ *
+ * @property feedback "up" (the user said it was right), "down" (wrong) or null.
+ * @property endedFacts Facts the answer relied on (its tool calls used them) that have since
+ *     changed or been corrected. Empty if none.
+ */
+data class AnswerStatus(val feedback: String? = null, val endedFacts: List<Relation> = emptyList())
+
 /** One answer's trace and the user's verdict on it: "up", "down" or null. */
 data class AnswerFeedback(val traceId: String, val feedback: String? = null)
 
@@ -211,6 +220,33 @@ class ReasoningMemory(private val db: Database, private val embedder: Embedder) 
      * @return Confirmed ones first, then the most similar. Empty if none clears [minScore].
      */
     @Suppress("UNCHECKED_CAST")
+    /**
+     * Return what is known about the answers among some messages (e.g. search hits).
+     *
+     * An answer is an assistant message right after a question the agent answered (with a
+     * recorded trace). For each: the user's verdict, and the facts it relied on that have since
+     * ended, so whoever shows the message can leave out a disliked answer or mark an out-of-date
+     * one. Only this user's answers are looked at; the answer is taken to be the message right
+     * after the question.
+     *
+     * @param messageIds e.g. the ids of the messages a search returned.
+     * @return The status of each message that is an answer, keyed by its id. Messages that are not
+     *     answers are not in the map.
+     */
+    fun answerStatus(userId: String, messageIds: List<String>): Map<String, AnswerStatus> {
+        if (messageIds.isEmpty()) return emptyMap()
+        val found = linkedMapOf<String, AnswerStatus>()
+        for (row in db.run(Cypher.ANSWER_VERDICTS, "user_id" to userId, "message_ids" to messageIds)) {
+            found[row["message_id"] as String] = AnswerStatus(feedback = row["feedback"] as String?)
+        }
+        for (row in db.run(Cypher.ANSWER_ENDED_FACTS, "user_id" to userId, "message_ids" to messageIds)) {
+            val id = row["message_id"] as String
+            val status = found[id] ?: AnswerStatus()
+            found[id] = status.copy(endedFacts = status.endedFacts + toRelation(row))
+        }
+        return found
+    }
+
     suspend fun pastTasks(
         userId: String,
         task: String,

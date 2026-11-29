@@ -9,6 +9,15 @@ description = "Long-term memory for AI agents as a graph in one local Relate fil
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
+authors = [{ name = "pramodthe" }]
+keywords = ["agent memory", "knowledge graph", "llm", "rag", "relate", "google adk"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "relate-db>=1.3.0",
     "openai>=1.0",
@@ -27,8 +36,17 @@ adk = ["google-adk>=2.15; python_version >= '3.11'"]
 # runs the ADK integration's tests (skipped where it isn't installed).
 dev = ["pytest>=8.0", "ruff>=0.5", "networkx>=3.0", "scipy>=1.10", "google-adk>=2.15; python_version >= '3.11'"]
 
+[project.urls]
+Homepage = "https://github.com/pramodthe/relate-memory"
+Repository = "https://github.com/pramodthe/relate-memory"
+Issues = "https://github.com/pramodthe/relate-memory/issues"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/relate_memory"]
+
+# The source archive: the Python package, its tests and docs (not the Kotlin library or the demos).
+[tool.hatch.build.targets.sdist]
+include = ["/src/relate_memory", "/tests", "/README.md", "/LICENSE", "/pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

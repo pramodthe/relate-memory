@@ -52,7 +52,8 @@ android {
     }
 
     packaging {
-        resources.excludes += listOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/LICENSE*", "META-INF/NOTICE*")
+        resources.excludes += listOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/LICENSE*", "META-INF/NOTICE*",
+            "META-INF/INDEX.LIST", "META-INF/DEPENDENCIES") // the last two: twice in Google's libraries (ADK)
     }
 }
 
@@ -62,6 +63,8 @@ kotlin {
 
 dependencies {
     implementation(project(":android"))
+    implementation(project(":adk")) // the Google ADK agent (Eval tab: Agent)
+    implementation(libs.adk.openai) // ADK's OpenAI-compatible model
     val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
     implementation("androidx.compose.material3:material3")

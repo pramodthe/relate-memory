@@ -107,6 +107,8 @@ data class UiState(
     val version: Int = 0,
     /** Whose memory is shown: [USER], or an evaluation scenario's user ("eval_correction"). */
     val userId: String = USER,
+    /** True when the chat agent is built with Google ADK for Kotlin, false for relate-memory's own agent. */
+    val adk: Boolean = false,
     val eval: EvalState = EvalState(),
 )
 
@@ -128,6 +130,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private var resultsFile = File(app.filesDir, "eval_results.json")
     private var evalJob: Job? = null
     private var gemma: GemmaEmbedder? = null
+    private var adkAgent: AdkAgent? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -154,16 +157,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         gemma?.close()
         synchronized(agents) { agents.clear() }
         synchronized(writers) { writers.clear() }
+        adkAgent = null
         val embedder = if (onDevice) GemmaEmbedder(app).also { gemma = it } else AppModels.embedder()
         val suffix = if (onDevice) "-gemma" else ""
-        resultsFile = File(app.filesDir, "eval_results$suffix.json")
+        val adk = prefs.getBoolean("adk", false)
+        resultsFile = resultsFileFor(onDevice, adk)
         val config = MemoryConfig(File(app.filesDir, "memory$suffix.rl").path,
             searchMinScore = if (onDevice) AppModels.GEMMA_MIN_SCORE else AppModels.CLOUD_MIN_SCORE)
         memory = openWithRetry(config, embedder)
         _state.update {
             it.copy(
                 embedder = if (onDevice) "EmbeddingGemma on this phone" else "${BuildConfig.EMBEDDING_MODEL.substringAfterLast('/')} (cloud)",
-                onDevice = onDevice, onDeviceReady = EmbeddingModel.isReady(app), error = null,
+                onDevice = onDevice, onDeviceReady = EmbeddingModel.isReady(app), error = null, adk = adk,
                 eval = EvalState(loadScenarios(app), loadResults(resultsFile)),
             )
         }
@@ -217,6 +222,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    // Each embedder and each agent has its own evaluation results.
+    private fun resultsFileFor(onDevice: Boolean, adk: Boolean) =
+        File(getApplication<Application>().filesDir, "eval_results${if (onDevice) "-gemma" else ""}${if (adk) "-adk" else ""}.json")
+
+    /** Answer with an agent built with Google ADK for Kotlin ([on]) or relate-memory's own agent; memory is the same. */
+    fun useAdk(on: Boolean) {
+        val s = _state.value
+        if (s.eval.running != null || s.busy || s.adk == on) return
+        prefs.edit().putBoolean("adk", on).apply()
+        resultsFile = resultsFileFor(s.onDevice, on)
+        _state.update { it.copy(adk = on, eval = it.eval.copy(results = loadResults(resultsFile))) }
+    }
+
+    private fun adk(): AdkAgent = synchronized(agents) { adkAgent ?: AdkAgent(memory!!).also { adkAgent = it } }
 
     // The last chat, per memory file (on-device and cloud memories have their own chats).
     private fun rememberSession(id: String) =
@@ -277,7 +297,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(busy = true, error = null, items = it.items + ChatItem(pending)) }
         val started = System.nanoTime()
         val turn = try {
-            agentFor(userId).handleTurn(session, text)
+            if (_state.value.adk) {
+                // ADK saves the turn and learns from it before it is done: show the answer at once.
+                adk().handleTurn(userId, session, text, learn) { reply ->
+                    _state.update { it.copy(items = it.items + ChatItem(Message("pending-reply", "assistant", reply, -1), learning = learn)) }
+                }
+            } else {
+                agentFor(userId).handleTurn(session, text)
+            }
         } catch (error: CancellationException) {
             _state.update { it.copy(busy = false) }
             throw error
@@ -306,7 +333,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!learn) return turn
         // Learn facts and preferences from both messages (two LLM calls), then show what was learned.
-        val update = try {
+        // (The ADK agent's learning callback has done it already.)
+        val update = if (_state.value.adk) turn.memoryUpdate else try {
             writerFor(userId).write(session, listOfNotNull(question, answer))
         } catch (error: CancellationException) {
             throw error
@@ -384,8 +412,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             val session = s.questionSession(i)
             load(s.userId, session)
             val turn = turn(s.userId, session, q.text, learn = false) { turn, seconds ->
+                // With ADK, PreloadMemoryTool puts the facts in the prompt, so answers rarely need
+                // tools: no tool path to reuse as a past task, so that check doesn't apply.
+                val checked = if (_state.value.adk) q.copy(expectPastTask = false) else q
                 val result = QuestionResult(
-                    q.text, session, turn.reply, problemsIn(q, turn), turn.traceId, seconds,
+                    q.text, session, turn.reply, problemsIn(checked, turn), turn.traceId, seconds,
                     toolCalls = turn.toolCalls.size, trace = traceOf(q.text, turn, seconds),
                 )
                 setResult(s.name) { it.copy(questions = it.questions + result) }
