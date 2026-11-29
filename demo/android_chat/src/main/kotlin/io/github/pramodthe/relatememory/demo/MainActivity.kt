@@ -1,6 +1,8 @@
 package io.github.pramodthe.relatememory.demo
 
+import android.app.Activity
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,6 +20,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,26 +43,41 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val TABS = listOf("💬" to "Chat", "🕸️" to "Graph", "🧠" to "Memory")
+private val TABS = listOf("💬" to "Chat", "🕸️" to "Graph", "🧠" to "Memory", "🧪" to "Eval")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun App(model: ChatViewModel = viewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Keep the screen on while the evaluation runs (about 30 minutes), so the phone doesn't pause it.
+    val window = (LocalContext.current as Activity).window
+    val evaluating = state.eval.running != null
+    DisposableEffect(evaluating) {
+        if (evaluating) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
                         Text("Relate Memory")
+                        // Whose memory is shown: yours, or an evaluation scenario's.
+                        val whose = scenarioOf(state.userId)?.let { "eval: $it" } ?: "chat ${state.sessionId.take(8)}"
                         Text(
-                            "${state.model.substringAfterLast('/')} · chat ${state.sessionId.take(8)}",
+                            "${state.model.substringAfterLast('/')} · $whose",
                             style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
-                actions = { TextButton(onClick = { model.newChat(); tab = 0 }) { Text("New chat") } },
+                actions = {
+                    when {
+                        state.eval.running != null -> TextButton(onClick = { tab = 3 }) { Text("🧪 ${state.eval.running}") }
+                        state.userId != USER -> TextButton(onClick = { model.openMyMemory(); tab = 0 }) { Text("My memory") }
+                        else -> TextButton(onClick = { model.newChat(); tab = 0 }) { Text("New chat") }
+                    }
+                },
             )
         },
         bottomBar = {
@@ -74,7 +92,8 @@ private fun App(model: ChatViewModel = viewModel()) {
         when (tab) {
             0 -> ChatScreen(state, model, content, padding)
             1 -> GraphScreen(state, model, content)
-            else -> MemoryScreen(state, model, content) { tab = 0 }
+            2 -> MemoryScreen(state, model, content) { tab = 0 }
+            else -> EvalScreen(state, model, content) { tab = it }
         }
     }
 }

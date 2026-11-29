@@ -25,6 +25,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,7 +74,12 @@ fun ChatScreen(state: UiState, model: ChatViewModel, modifier: Modifier, padding
                 if (state.busy) item { Text("Thinking…", style = MaterialTheme.typography.labelMedium) }
             }
         }
-        InputRow(enabled = state.ready && !state.busy, onSend = model::send)
+        if (state.eval.running != null) {
+            Text("🧪 The evaluation is typing in this chat (${state.eval.running}). Stop it in the Eval tab.",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        }
+        InputRow(enabled = state.ready && !state.busy && state.eval.running == null, onSend = model::send)
     }
 }
 
@@ -102,16 +108,33 @@ private fun ChatBubble(item: ChatItem, model: ChatViewModel) {
             color = if (mine) colors.onPrimaryContainer else colors.onSurfaceVariant,
         )
         if (!mine) {
+            item.check?.let { EvalMark(it) }
             item.seconds?.let {
                 Text("⏱ answered in ${"%.1f".format(it)} s", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }
             Steps(item.steps)
+            var inspecting by remember { mutableStateOf(false) }
+            TextButton(onClick = { inspecting = true }, contentPadding = PaddingValues(0.dp)) {
+                Text("🔍 Inspect: prompt, tool calls, trace", style = MaterialTheme.typography.labelMedium)
+            }
+            if (inspecting) TraceSheet(item.inspect()) { inspecting = false }
             if (item.learning) Text("🧠 Learning from this turn…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             item.update?.let { Learned(it) }
             if (item.traceId != null) Verdict(item, model)
         }
     }
+}
+
+/** An evaluation question's answer: right, or what was wrong with it. */
+@Composable
+private fun EvalMark(check: QuestionResult) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        if (check.passed) "✅ evaluation: right answer" else "❌ evaluation: ${check.problems.joinToString("; ")}",
+        style = MaterialTheme.typography.labelMedium, color = if (check.passed) colors.primary else colors.error,
+        modifier = Modifier.padding(top = 4.dp).widthIn(max = 320.dp),
+    )
 }
 
 /** "🔧 How this was answered": the tool rounds, each call with the start of what it found. */
@@ -143,7 +166,7 @@ private fun Steps(steps: List<StepRecord>) {
 
 /** What long-term memory learned from the turn, as in the Streamlit app. */
 @Composable
-private fun Learned(update: MemoryUpdate) {
+internal fun Learned(update: MemoryUpdate) {
     val small = MaterialTheme.typography.labelSmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.padding(top = 2.dp)) {
@@ -202,7 +225,7 @@ private fun Verdict(item: ChatItem, model: ChatViewModel) {
 }
 
 /** Show the LLM's **bold** as bold text instead of asterisks (the only markdown it uses much). */
-private fun withBold(text: String): AnnotatedString = buildAnnotatedString {
+internal fun withBold(text: String): AnnotatedString = buildAnnotatedString {
     val parts = text.split("**")
     // An odd number of "**" leaves the last one unclosed: show it as written.
     val closed = if (parts.size % 2 == 1) parts.size else parts.size - 1

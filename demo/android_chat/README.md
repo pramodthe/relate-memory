@@ -13,6 +13,14 @@ look at the knowledge graph.
   corrected facts in grey.
 - **Memory**: facts, what used to be true, preferences, tool use, the chats;
   delete a chat or forget everything.
+- **Eval**: the memory evaluation (10 scenarios, the same ones used to
+  test the Python package), run as real chats you can watch. Each scenario tells
+  the agent a short story (corrections, changes, role words, duplicates,
+  preferences...), then asks questions in new chats; each answer is marked ✅
+  or ❌ in the chat, with what was wrong, and the graph is checked for what was
+  stored. Each scenario has its own user, so they never mix; open a
+  scenario's chats, graph or memory from its card, and "My memory" goes back
+  to yours. Results are kept on the phone (`eval_results.json`).
 
 The memory is a Relate file in the app's own storage (`memory.rl`).
 
@@ -40,4 +48,10 @@ Qwen3-Embedding-8B: 1.5 to 11 s). Memory embeds each text once per turn, but
 a turn still needs a few calls. A small or on-device embedder makes it fast.
 
 Try: "My sister Anna recommended Hotel Granvia in Kyoto.", then **New chat**
-and "Which hotel did my sister recommend?".
+and "Which hotel did my sister recommend?". Or open **Eval** and run one
+scenario (about 3 minutes with the slow embedder above; all ten take about
+30), then look at its graph.
+
+The scenarios are in `src/main/assets/scenarios.json`: for each, the setup
+messages, the questions with the patterns a right answer must and must not
+contain, and the graph checks (Cypher). Edit it to add your own.

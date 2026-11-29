@@ -2,6 +2,7 @@ package io.github.pramodthe.relatememory.demo
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,24 +21,30 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 private val DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
 /** What memory holds: facts, what used to be true, preferences, how the agent answers, and the chats. */
 @Composable
 fun MemoryScreen(state: UiState, model: ChatViewModel, modifier: Modifier, openChatTab: () -> Unit) {
     var overview by remember { mutableStateOf(Overview()) }
     var confirm by remember { mutableStateOf<String?>(null) }
+    var inspecting by remember { mutableStateOf<TurnTrace?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(state.version, state.ready) { if (state.ready) overview = model.overview() }
 
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        item { WhoseMemory(state, model) }
         section("Facts (${overview.facts.size})")
         if (overview.facts.isEmpty()) note("None yet.")
         items(overview.facts) { f ->
@@ -71,6 +78,18 @@ fun MemoryScreen(state: UiState, model: ChatViewModel, modifier: Modifier, openC
         if (overview.mostTouched.isNotEmpty()) note("Most used memories: " + overview.mostTouched.joinToString(", "))
         note("Your verdicts on answers: ${overview.verdicts.first} 👍 · ${overview.verdicts.second} 👎")
 
+        section("Recent traces (tap one to inspect it)")
+        if (overview.traces.isEmpty()) note("No answers recorded yet.")
+        items(overview.traces) { t ->
+            val verdict = when (t.feedback) { "up" -> " · 👍"; "down" -> " · 👎"; else -> "" }
+            val status = if (t.success) "${t.stepCount} tool round${if (t.stepCount == 1L) "" else "s"}" else "failed"
+            Column(Modifier.fillMaxWidth().clickable { scope.launch { inspecting = model.traceDetails(t) } }.padding(vertical = 6.dp)) {
+                Text(t.task, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(t.completedAt?.format(TIME), status).joinToString(" · ") + verdict,
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
         section("Chats")
         items(state.chats) { c ->
             val current = c.sessionId == state.sessionId
@@ -88,6 +107,8 @@ fun MemoryScreen(state: UiState, model: ChatViewModel, modifier: Modifier, openC
             }
         }
     }
+
+    inspecting?.let { TraceSheet(it) { inspecting = null } }
 
     confirm?.let { what ->
         AlertDialog(

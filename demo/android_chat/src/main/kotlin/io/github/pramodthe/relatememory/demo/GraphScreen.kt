@@ -47,8 +47,13 @@ import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-/** A circle on screen: an entity, a preference, or you. */
-data class ViewNode(val id: String, val caption: String, val kind: String, val ended: Boolean = false)
+/**
+ * A circle on screen: an entity, a preference, you, or an answer (with [detail]:
+ * its question, answer and verdict, shown when tapped).
+ */
+data class ViewNode(
+    val id: String, val caption: String, val kind: String, val ended: Boolean = false, val detail: List<String> = emptyList(),
+)
 
 /** A line on screen: a fact between two entities ("RECOMMENDED"), or a link to a preference. */
 data class ViewEdge(val from: String, val to: String, val label: String, val ended: Boolean = false)
@@ -61,7 +66,8 @@ data class ViewGraph(val nodes: List<ViewNode>, val edges: List<ViewEdge>)
  * Stored, a fact is a node of its own: (subject)-[:SUBJECT_OF]->(:Fact)-[:OBJECT]->(object).
  * On a phone that is too busy, so each fact becomes one labelled line from
  * its subject to its object. Preferences hang off the "user" entity (or the
- * User node if there is none).
+ * User node if there is none). An answer (reasoning trace) is one circle
+ * linked to the entities its tool calls looked up (its tool rounds are left out).
  */
 fun toView(graph: KnowledgeGraph): ViewGraph {
     val byId = graph.nodes.associateBy { it.id }
@@ -74,6 +80,20 @@ fun toView(graph: KnowledgeGraph): ViewGraph {
             "Entity" in n.labels -> nodes[n.id] = ViewNode(n.id, if (n.id == userEntity?.id) "you" else n.caption, n.properties["type"]?.toString() ?: "OBJECT")
             "Preference" in n.labels -> nodes[n.id] = ViewNode(n.id, n.caption, "PREFERENCE", n.ended)
             "User" in n.labels && userEntity == null -> nodes[n.id] = ViewNode(n.id, "you", "PERSON")
+            "ReasoningTrace" in n.labels -> {
+                val feedback = n.properties["feedback"]?.toString()
+                val task = n.properties["task"]?.toString().orEmpty()
+                nodes[n.id] = ViewNode(
+                    n.id, "? $task", ANSWER_KINDS[feedback] ?: "ANSWER",
+                    detail = listOf(
+                        "Question: $task",
+                        "Answer: " + n.properties["outcome"]?.toString().orEmpty().take(240),
+                        when (feedback) { "up" -> "👍 you marked it right: similar questions see it first"
+                            "down" -> "👎 you marked it wrong: it is never shown again"
+                            else -> "No verdict yet" },
+                    ),
+                )
+            }
         }
     }
     val subjectOf = graph.edges.filter { it.type == "SUBJECT_OF" }.associate { it.to to it.from }
@@ -90,6 +110,11 @@ fun toView(graph: KnowledgeGraph): ViewGraph {
             edges += ViewEdge(s, valueId, fact.caption, fact.ended)
         }
     }
+    // An answer's tool rounds: drawn as one line from the answer to each entity they looked up.
+    val traceOfStep = graph.edges.filter { it.type == "HAS_STEP" }.associate { it.to to it.from }
+    graph.edges.filter { it.type == "TOUCHED" }
+        .mapNotNull { e -> traceOfStep[e.from]?.let { it to e.to } }.distinct()
+        .forEach { (trace, entity) -> if (trace in nodes && entity in nodes) edges += ViewEdge(trace, entity, "looked up") }
     for (e in graph.edges) {
         val from = resolve(e.from)
         if (e.type == "HAS_PREFERENCE" && from in nodes && e.to in nodes) edges += ViewEdge(from, e.to, "prefers", nodes.getValue(e.to).ended)
@@ -143,41 +168,53 @@ private fun kindColor(kind: String): Color = when (kind) {
     "EVENT" -> Color(0xFFF29900)
     "PREFERENCE" -> Color(0xFFE5508A)
     "VALUE" -> Color(0xFF8D99A6)
+    "ANSWER_UP" -> Color(0xFF2E9E5B)
+    "ANSWER_DOWN" -> Color(0xFFD64545)
+    "ANSWER" -> Color(0xFF8C8C99)
     else -> Color(0xFF12A4AF)
 }
+
+/** An answer's kind, by the user's verdict. */
+private val ANSWER_KINDS = mapOf("up" to "ANSWER_UP", "down" to "ANSWER_DOWN")
 private val ENDED = Color(0xFFB0B0B0)
 
 @Composable
 fun GraphScreen(state: UiState, model: ChatViewModel, modifier: Modifier) {
     var showEnded by remember { mutableStateOf(false) }
     var showPreferences by remember { mutableStateOf(true) }
+    var showAnswers by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf<ViewGraph?>(null) }
     var positions by remember { mutableStateOf<Map<String, Offset>>(emptyMap()) }
     var selected by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(state.version, state.ready, showEnded, showPreferences) {
+    LaunchedEffect(state.version, state.ready, showEnded, showPreferences, showAnswers) {
         if (!state.ready) return@LaunchedEffect
-        val v = toView(model.graph(showEnded, showPreferences))
+        val v = toView(model.graph(showEnded, showPreferences, showAnswers))
         positions = withContext(Dispatchers.Default) { layout(v) }
         view = v
         selected = null
     }
 
     Column(modifier.fillMaxSize()) {
+        WhoseMemory(state, model, Modifier.padding(horizontal = 8.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = showEnded, onClick = { showEnded = !showEnded }, label = { Text("No longer true") })
             FilterChip(selected = showPreferences, onClick = { showPreferences = !showPreferences }, label = { Text("Preferences") })
+            FilterChip(selected = showAnswers, onClick = { showAnswers = !showAnswers }, label = { Text("Answers") })
         }
         val v = view
         when {
             v == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Loading…") }
             v.nodes.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text("Nothing in memory yet. Tell the chat something about yourself.")
+                Text(
+                    if (scenarioOf(state.userId) != null) "This scenario has stored nothing yet: run it in the Eval tab."
+                    else "Nothing in memory yet. Tell the chat something about yourself.",
+                )
             }
             else -> GraphCanvas(v, positions, selected, { selected = it }, Modifier.weight(1f).fillMaxWidth())
         }
         selected?.let { id -> v?.let { NodeCard(it, id) } }
-        Legend()
+        Legend(showAnswers)
     }
 }
 
@@ -279,6 +316,13 @@ private fun NodeCard(view: ViewGraph, id: String) {
         .map { "${names[it.from]} ${it.label} ${names[it.to]}" + if (it.ended) "  (no longer true)" else "" }
     Card(Modifier.fillMaxWidth().padding(12.dp).heightIn(max = 180.dp)) {
         Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState())) {
+            if (node.detail.isNotEmpty()) {
+                Text("Answer (decision trace)", style = MaterialTheme.typography.titleSmall)
+                node.detail.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Text("Looked up: " + lines.map { it.substringAfter(" looked up ") }.joinToString(", ").ifEmpty { "nothing" },
+                    style = MaterialTheme.typography.bodySmall)
+                return@Column
+            }
             Text("${node.caption} · ${node.kind.lowercase()}", style = MaterialTheme.typography.titleSmall)
             if (lines.isEmpty()) Text("No facts drawn.", style = MaterialTheme.typography.bodySmall)
             lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -287,9 +331,11 @@ private fun NodeCard(view: ViewGraph, id: String) {
 }
 
 @Composable
-private fun Legend() {
+private fun Legend(answers: Boolean) {
     val kinds = listOf("PERSON", "LOCATION", "ORGANIZATION", "EVENT", "OBJECT", "PREFERENCE")
+    val answerKinds = listOf("ANSWER_UP" to "answer 👍", "ANSWER_DOWN" to "answer 👎", "ANSWER" to "answer")
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         kinds.forEach { Text("● ${it.lowercase()}", color = kindColor(it), style = MaterialTheme.typography.labelSmall, softWrap = false) }
+        if (answers) answerKinds.forEach { (kind, label) -> Text("● $label", color = kindColor(kind), style = MaterialTheme.typography.labelSmall, softWrap = false) }
     }
 }

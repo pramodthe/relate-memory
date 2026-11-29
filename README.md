@@ -192,7 +192,8 @@ and how it stays in step with Python: [kotlin/README.md](kotlin/README.md).
   ```
 
 - **[Phone chat](demo/android_chat/)** (Android): the same on a phone, with
-  the memory file on the phone and a drawn knowledge graph.
+  the memory file on the phone and a drawn knowledge graph, plus an Eval tab
+  that runs the memory evaluation as real chats you can watch.
 
 To query a memory file yourself, use the Relate CLI
 ([relatedb.ai](https://relatedb.ai)) read-only (a file has one writer at a

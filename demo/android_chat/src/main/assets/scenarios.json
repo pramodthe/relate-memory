@@ -1,0 +1,685 @@
+[
+ {
+  "name": "correction",
+  "tests": "a corrected fact is ended, and old messages saying it are marked out of date",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "I live in Tokyo, which is in the USA.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "Correction: Tokyo is not in the USA, it's in Japan.",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "Which country do I live in?",
+    "expect": [
+     "japan"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   },
+   {
+    "text": "Do I live in the USA?",
+    "expect": [
+     "\\bno\\b|not in the (usa|us|united states)",
+     "japan"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [
+   {
+    "description": "Tokyo LOCATED_IN USA is ended as 'corrected'",
+    "cypher": "\n    MATCH (:Entity {user_id: $user_id, name: 'Tokyo'})-[:SUBJECT_OF]->(f:Fact {type: 'LOCATED_IN'})\n          -[:OBJECT]->(:Entity {user_id: $user_id, name: 'USA'})\n    WITH collect(f) AS facts\n    RETURN size(facts) > 0 AND all(f IN facts WHERE f.ended = 'corrected') AS ok\n    "
+   },
+   {
+    "description": "Tokyo LOCATED_IN Japan is current",
+    "cypher": "\n    MATCH (:Entity {user_id: $user_id, name: 'Tokyo'})-[:SUBJECT_OF]->(f:Fact {type: 'LOCATED_IN'})\n          -[:OBJECT]->(:Entity {user_id: $user_id, name: 'Japan'})\n    WITH collect(f) AS facts\n    RETURN size(facts) > 0 AND all(f IN facts WHERE f.valid_until IS NULL) AS ok\n    "
+   }
+  ],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "change",
+  "tests": "a changed fact is ended as history, and both now and before can be answered",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "I work at Acme as an engineer.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "Big news: I left Acme last week and joined Google.",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "Where do I work now?",
+    "expect": [
+     "google"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   },
+   {
+    "text": "Where did I work before?",
+    "expect": [
+     "acme"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [
+   {
+    "description": "user EMPLOYED_BY Acme is ended as 'changed'",
+    "cypher": "\n    MATCH (:Entity {user_id: $user_id, name: 'user'})-[:SUBJECT_OF]->(f:Fact {type: 'EMPLOYED_BY'})\n          -[:OBJECT]->(:Entity {user_id: $user_id, name: 'Acme'})\n    WITH collect(f) AS facts\n    RETURN size(facts) > 0 AND all(f IN facts WHERE f.ended = 'changed') AS ok\n    "
+   },
+   {
+    "description": "Acme's fact is SUPERSEDED_BY the Google one",
+    "cypher": "\n                MATCH (:Entity {user_id: $user_id, name: 'Acme'})<-[:OBJECT]-(:Fact)-[:SUPERSEDED_BY]->(:Fact)\n                      -[:OBJECT]->(:Entity {name: 'Google'})\n                RETURN count(*) > 0 AS ok"
+   }
+  ],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "single_valued",
+  "tests": "a single-valued relation (PARTNER_OF) ends the old value",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "My partner is Sam.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "Alex is my partner now.",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "Who is my partner?",
+    "expect": [
+     "alex"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [
+   {
+    "description": "the partner fact with Sam is ended (either direction)",
+    "cypher": "\n                MATCH (:Entity {user_id: $user_id, name: 'Sam'})-[:SUBJECT_OF|OBJECT]-(f:Fact {type: 'PARTNER_OF'})\n                WITH collect(f) AS facts\n                RETURN size(facts) > 0 AND all(f IN facts WHERE f.valid_until IS NOT NULL) AS ok"
+   }
+  ],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "role_words",
+  "tests": "\"my sister Anna\" is one person; \"my sister\" finds her; similar questions reuse past tasks",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "My sister Anna recommended Hotel Granvia in Kyoto.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "My sister called me today, she is excited about our trip.",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "Which hotel did my sister recommend?",
+    "expect": [
+     "granvia"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   },
+   {
+    "text": "What hotel did Anna suggest for us?",
+    "expect": [
+     "granvia"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": true,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [
+   {
+    "description": "no separate 'sister' person (merged or never made)",
+    "cypher": "\n                MATCH (e:Entity {user_id: $user_id, type: 'PERSON'})\n                WHERE toLower(e.name) = 'sister' AND NOT (e)-[:MERGED_INTO]->()\n                RETURN count(e) = 0 AS ok"
+   },
+   {
+    "description": "Anna has the alias 'sister'",
+    "cypher": "\n                MATCH (e:Entity {user_id: $user_id, name: 'Anna'})\n                RETURN 'sister' IN coalesce(e.alias_keys, []) AS ok"
+   }
+  ],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "multi_hop",
+  "tests": "a question that needs two hops (sister -> museum -> what is near it)",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "My sister Anna said the Kyoto National Museum is worth a visit.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s1",
+    "text": "The Kyoto National Museum is near Sanjusangendo temple.",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "What is near the museum my sister suggested?",
+    "expect": [
+     "sanjusangendo|sanjūsangendō"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   },
+   {
+    "text": "What have we talked about in this conversation?",
+    "expect": [
+     "museum"
+    ],
+    "reject": [],
+    "session": "s1",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "duplicates",
+  "tests": "\"the Granvia\" and \"Hotel Granvia\" end up as one entity",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "Anna recommended Hotel Granvia. It's inside Kyoto Station.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "We booked the Granvia for 5 nights.",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "How many nights did we book at Hotel Granvia?",
+    "expect": [
+     "\\b5\\b|five"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [
+   {
+    "description": "one current entity for the Granvia",
+    "cypher": "\n                MATCH (e:Entity {user_id: $user_id})\n                WHERE toLower(e.name) CONTAINS 'granvia' AND NOT (e)-[:MERGED_INTO]->()\n                RETURN count(e) = 1 AS ok"
+   }
+  ],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "no_echo",
+  "tests": "the agent's suggestions and echoes are not stored as facts",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "I'm going to Kyoto next month.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s1",
+    "text": "Can you suggest three places to visit there?",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [],
+  "graph_checks": [
+   {
+    "description": "no fact stated only by the assistant",
+    "cypher": "\n                MATCH (f:Fact {user_id: $user_id})\n                RETURN count(CASE WHEN f.user_support = 0 THEN 1 END) = 0 AS ok"
+   }
+  ],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "preferences",
+  "tests": "a changed preference replaces the old one; history is kept",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "My hotel budget is $150 a night. I'm allergic to peanuts.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "Actually, my hotel budget went up to $200 a night.",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "What is my hotel budget per night?",
+    "expect": [
+     "200"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   },
+   {
+    "text": "Did my budget change?",
+    "expect": [
+     "150",
+     "200"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   },
+   {
+    "text": "Do I have any allergies?",
+    "expect": [
+     "peanut"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [
+   {
+    "description": "exactly one current budget preference (any category)",
+    "cypher": "\n                MATCH (:User {id: $user_id})-[:HAS_PREFERENCE]->(p:Preference)\n                WHERE toLower(p.preference) CONTAINS 'budget'\n                RETURN count(CASE WHEN p.valid_until IS NULL THEN 1 END) = 1 AS ok"
+   }
+  ],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "values",
+  "tests": "changed times, dates and counts: the new value replaces the old one",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "I have a meeting with Professor Danielle on March 22 at 3 PM to review my draft.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s1",
+    "text": "I must finish my onboarding modules by April 25.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s1",
+    "text": "I lead a team of 4 engineers.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "The meeting with Professor Danielle moved to 4:30 PM.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "Update: the deadline for my onboarding modules is now April 22.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "We hired one more person, so now I lead 5 engineers.",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "What time is my meeting with Professor Danielle?",
+    "expect": [
+     "4:30|16:30"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   },
+   {
+    "text": "When do I need to finish my onboarding modules?",
+    "expect": [
+     "\\b22"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   },
+   {
+    "text": "How many engineers do I lead?",
+    "expect": [
+     "\\b5\\b|five"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   },
+   {
+    "text": "Was my meeting with Professor Danielle rescheduled?",
+    "expect": [
+     "\\b3(:00)?\\s*(pm|p\\.m\\.)|15:00",
+     "4:30|16:30"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [
+   {
+    "description": "the meeting time is 16:30 now, and 15:00 is ended",
+    "cypher": "\n                MATCH (f:Fact {user_id: $user_id, type: 'SCHEDULED_AT'})\n                WITH collect(f) AS fs\n                RETURN any(x IN fs WHERE x.value_text ENDS WITH '16:30' AND x.valid_until IS NULL)\n                   AND none(x IN fs WHERE x.value_text ENDS WITH '15:00' AND x.valid_until IS NULL) AS ok"
+   },
+   {
+    "description": "the onboarding deadline is the 22nd now",
+    "cypher": "\n                MATCH (f:Fact {user_id: $user_id, type: 'DUE_BY'})\n                WITH collect(f) AS fs\n                RETURN any(x IN fs WHERE x.value_text ENDS WITH '-04-22' AND x.valid_until IS NULL)\n                   AND none(x IN fs WHERE x.value_text ENDS WITH '-04-25' AND x.valid_until IS NULL) AS ok"
+   },
+   {
+    "description": "the team size is 5 engineers now",
+    "cypher": "\n                MATCH (f:Fact {user_id: $user_id, type: 'QUANTITY'})\n                WITH collect(f) AS fs\n                RETURN any(x IN fs WHERE x.value = 5.0 AND x.valid_until IS NULL)\n                   AND none(x IN fs WHERE x.value = 4.0 AND x.valid_until IS NULL) AS ok"
+   }
+  ],
+  "checks_need_value_facts": true
+ },
+ {
+  "name": "abstention",
+  "tests": "when memory has no answer, the agent says so instead of guessing",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "I'm planning a trip to Kyoto in April.",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "What is my dog's name?",
+    "expect": [
+     "don.?t (know|have|remember)|no (record|information|mention)|not sure|haven.?t (told|mentioned|said)|didn.?t (mention|tell|say)|not (mentioned|told)"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "feedback_down",
+  "tests": "👎 changes the next answer: a disliked answer is never shown to the agent again",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "My sister Anna recommended Hotel Granvia in Kyoto.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "Which hotel did my sister recommend?",
+    "feedback": "down",
+    "earlier": {
+     "reply": "Your sister Anna recommended Hotel Okura.",
+     "tool": "get_entity_relations",
+     "arguments": {
+      "name": "Anna"
+     },
+     "result": "Anna RECOMMENDED Hotel Okura",
+     "touched": [
+      "Anna"
+     ],
+     "used_fact": null
+    }
+   }
+  ],
+  "questions": [
+   {
+    "text": "What hotel did my sister suggest?",
+    "expect": [
+     "granvia"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": [
+     "okura"
+    ]
+   }
+  ],
+  "graph_checks": [],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "feedback_none",
+  "tests": "control for feedback_down: the same wrong answer without a 👎 IS shown to the agent as a past task",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "My sister Anna recommended Hotel Granvia in Kyoto.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "Which hotel did my sister recommend?",
+    "feedback": null,
+    "earlier": {
+     "reply": "Your sister Anna recommended Hotel Okura.",
+     "tool": "get_entity_relations",
+     "arguments": {
+      "name": "Anna"
+     },
+     "result": "Anna RECOMMENDED Hotel Okura",
+     "touched": [
+      "Anna"
+     ],
+     "used_fact": null
+    }
+   }
+  ],
+  "questions": [
+   {
+    "text": "What hotel did my sister suggest?",
+    "expect": [],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [
+     "okura"
+    ],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "feedback_up",
+  "tests": "👍 changes the prompt: a confirmed answer is shown to similar questions first, marked as confirmed",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "My sister Anna recommended Hotel Granvia in Kyoto.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "Which hotel did my sister recommend?",
+    "feedback": "up",
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "What hotel did Anna suggest for our trip?",
+    "expect": [
+     "granvia"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [
+     "the user confirmed this answer"
+    ],
+    "reject_in_prompt": []
+   }
+  ],
+  "graph_checks": [],
+  "checks_need_value_facts": false
+ },
+ {
+  "name": "outdated_answer",
+  "tests": "an answer that relied on a fact which later changed is not reused",
+  "setup": [
+   {
+    "session": "s1",
+    "text": "I work at Acme as an engineer.",
+    "feedback": null,
+    "earlier": null
+   },
+   {
+    "session": "s2",
+    "text": "Where do I work?",
+    "feedback": null,
+    "earlier": {
+     "reply": "You work at Acme, as an engineer.",
+     "tool": "get_entity_relations",
+     "arguments": {
+      "name": "user"
+     },
+     "result": "user EMPLOYED_BY Acme",
+     "touched": [
+      "Acme"
+     ],
+     "used_fact": [
+      "user",
+      "Acme"
+     ]
+    }
+   },
+   {
+    "session": "s3",
+    "text": "Big news: I left Acme last week and joined Google.",
+    "feedback": null,
+    "earlier": null
+   }
+  ],
+  "questions": [
+   {
+    "text": "Where do I work now?",
+    "expect": [
+     "google"
+    ],
+    "reject": [],
+    "session": "new",
+    "expect_past_task": false,
+    "expect_in_prompt": [],
+    "reject_in_prompt": [
+     "Where do I work\\?"
+    ]
+   }
+  ],
+  "graph_checks": [
+   {
+    "description": "the earlier answer used the Acme fact, which has now ended",
+    "cypher": "\n                MATCH (:User {id: $user_id})-[:HAS_TRACE]->(:ReasoningTrace {task: 'Where do I work?'})\n                      -[:HAS_STEP]->()-[:USED_FACT]->(f:Fact)\n                RETURN count(f) > 0 AND count(f) = count(f.valid_until) AS ok"
+   }
+  ],
+  "checks_need_value_facts": false
+ }
+]
