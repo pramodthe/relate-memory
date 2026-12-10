@@ -1,0 +1,87 @@
+"""When a fact ends, and when it is current again, with messages learned out of date order.
+
+Each case is one a real phone's memory got wrong: a receipt's street and city replacing each other, an older note
+ending a newer fact (ending before it started), and an older note bringing an ended fact back with a later start.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import pytest
+
+from relate_memory import Memory
+
+from .conftest import HashEmbedder, ScriptedLLM, entity, fact
+
+RECEIPT = ("BOOTS PHARMACY | North Street, Brighton", {
+    "entities": [entity("Boots Pharmacy", "ORGANIZATION"), entity("North Street", "LOCATION"), entity("Brighton", "LOCATION")],
+    "relations": [fact("Boots Pharmacy", "HEADQUARTERS_AT", "North Street", "North Street, Brighton"),
+                  fact("Boots Pharmacy", "HEADQUARTERS_AT", "Brighton", "North Street, Brighton")],
+})
+IN_LEEDS = ("Acme's office is in Leeds", {
+    "entities": [entity("Acme", "ORGANIZATION"), entity("Leeds", "LOCATION")],
+    "relations": [fact("Acme", "HEADQUARTERS_AT", "Leeds", "Acme's office is in Leeds")],
+})
+TO_YORK = ("Acme moved its office to York", {
+    "entities": [entity("Acme", "ORGANIZATION"), entity("York", "LOCATION")],
+    "relations": [fact("Acme", "HEADQUARTERS_AT", "York", "Acme moved its office to York")],
+})
+LIVE_IN_HOVE = ("I live in Hove", {
+    "entities": [entity("user", "PERSON"), entity("Hove", "LOCATION")],
+    "relations": [fact("user", "RESIDES_AT", "Hove", "I live in Hove")],
+})
+LEFT_HOVE = ("I don't live in Hove any more", {
+    "ended": [{"source": "user", "type": "RESIDES_AT", "target": "Hove", "correction": False,
+               "evidence": "I don't live in Hove any more"}],
+})
+
+
+def day(month: int, d: int) -> datetime:
+    return datetime(2026, month, d, 12, tzinfo=timezone.utc)
+
+
+@pytest.fixture
+def memory():
+    with Memory(":memory:", llm=ScriptedLLM([RECEIPT, IN_LEEDS, TO_YORK, LIVE_IN_HOVE, LEFT_HOVE]), embedder=HashEmbedder()) as m:
+        yield m
+
+
+def say(memory: Memory, text: str, at: datetime) -> None:
+    memory.add([{"role": "user", "content": text, "created_at": at}], user_id="alice")
+
+
+def one(memory: Memory, source: str, type_: str, target: str):
+    return next(f for f in memory.facts("alice", include_ended=True) if (f.source, f.type, f.target) == (source, type_, target))
+
+
+def test_a_street_and_its_city_in_one_message_are_both_current(memory: Memory) -> None:
+    say(memory, RECEIPT[0], day(11, 20))
+    assert one(memory, "Boots Pharmacy", "HEADQUARTERS_AT", "North Street").valid_until is None
+    assert one(memory, "Boots Pharmacy", "HEADQUARTERS_AT", "Brighton").valid_until is None
+
+
+def test_a_later_move_still_ends_the_old_place(memory: Memory) -> None:
+    say(memory, IN_LEEDS[0], day(1, 10))
+    say(memory, TO_YORK[0], day(3, 2))
+    assert one(memory, "Acme", "HEADQUARTERS_AT", "Leeds").valid_until == day(3, 2)
+    assert one(memory, "Acme", "HEADQUARTERS_AT", "York").valid_until is None
+
+
+def test_an_older_message_cant_end_a_newer_fact(memory: Memory) -> None:
+    say(memory, LIVE_IN_HOVE[0], day(10, 24))   # learned first
+    say(memory, LEFT_HOVE[0], day(7, 5))        # an older note, learned later
+    hove = one(memory, "user", "RESIDES_AT", "Hove")
+    assert hove.valid_until is None
+    assert hove.valid_from == day(10, 24)
+
+
+def test_an_older_statement_doesnt_bring_an_ended_fact_back(memory: Memory) -> None:
+    say(memory, LIVE_IN_HOVE[0], day(1, 10))
+    say(memory, LEFT_HOVE[0], day(3, 2))
+    say(memory, LIVE_IN_HOVE[0], day(2, 1))     # an older note, learned last: it was still true then
+    hove = one(memory, "user", "RESIDES_AT", "Hove")
+    assert hove.valid_until == day(3, 2)
+    assert hove.valid_from == day(1, 10)
+    say(memory, LIVE_IN_HOVE[0], day(4, 20))    # said again after it ended: current again
+    assert one(memory, "user", "RESIDES_AT", "Hove").valid_until is None

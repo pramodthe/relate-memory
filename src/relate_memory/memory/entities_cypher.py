@@ -233,7 +233,9 @@ SET states.evidence = coalesce(rel.evidence, states.evidence)
 // mind back). The assistant repeating it doesn't count.
 WITH s, t, f, msg
 CALL (f, msg) {{
-  WITH f, msg WHERE f.valid_until IS NOT NULL AND msg.role = 'user'
+  // Only a statement made after the fact ended brings it back: one dated before (notes are not always learned in
+  // date order) tells of the time it was still true, so it changes nothing.
+  WITH f, msg WHERE f.valid_until IS NOT NULL AND msg.role = 'user' AND msg.created_at >= f.valid_until
   SET f.valid_from = msg.created_at, f.valid_until = null, f.ended = null
   WITH f
   OPTIONAL MATCH (f)-[old:SUPERSEDED_BY]->(:Fact)
@@ -316,7 +318,9 @@ OPTIONAL MATCH (a0)-[:MERGED_INTO]->(a_kept:Entity)
 OPTIONAL MATCH (b0)-[:MERGED_INTO]->(b_kept:Entity)
 WITH msg, end, coalesce(a_kept, a0) AS a, coalesce(b_kept, b0) AS b
 MATCH (a)-[:SUBJECT_OF|OBJECT]-(f:Fact {{type: end.type}})-[:SUBJECT_OF|OBJECT]-(b)
-WHERE f.valid_until IS NULL
+// A message dated before the fact began can't end it (notes are not always learned in date order): it would end
+// before it started.
+WHERE f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= msg.created_at)
 SET f.valid_until = msg.created_at,
     f.ended = CASE WHEN end.correction THEN 'corrected' ELSE 'changed' END,
     f.ended_by_message = $message_id
@@ -352,6 +356,10 @@ WITH DISTINCT msg, a, b, new, f
 MATCH (s:Entity)-[:SUBJECT_OF]->(f)-[:OBJECT]->(t:Entity)
 WHERE f <> new AND f.valid_until IS NULL
   AND NOT (s IN [a, b] AND t IN [a, b])   // the same two people: the same fact
+  // Two values one message states don't replace each other ("North Street, Brighton": a street and its city).
+  AND NOT EXISTS {{ (msg)-[:STATES]->(f) }}
+  // A message dated before the fact began can't end it: it would end before it started.
+  AND (f.valid_from IS NULL OR f.valid_from <= msg.created_at)
 SET f.valid_until = msg.created_at, f.ended = 'changed', f.ended_by_message = $message_id
 MERGE (f)-[:SUPERSEDED_BY]->(new)
 WITH s, f, t
@@ -386,7 +394,9 @@ SET states.evidence = coalesce(v.evidence, states.evidence)
 // A value the USER states again is current again ("back to 3:00 PM").
 WITH s, f, msg
 CALL (f, msg) {{
-  WITH f, msg WHERE f.valid_until IS NOT NULL AND msg.role = 'user'
+  // Only a statement made after the fact ended brings it back: one dated before (notes are not always learned in
+  // date order) tells of the time it was still true, so it changes nothing.
+  WITH f, msg WHERE f.valid_until IS NOT NULL AND msg.role = 'user' AND msg.created_at >= f.valid_until
   SET f.valid_from = msg.created_at, f.valid_until = null, f.ended = null
   WITH f
   OPTIONAL MATCH (f)-[old:SUPERSEDED_BY]->(:Fact)
@@ -406,6 +416,9 @@ MATCH (s:Entity)-[:SUBJECT_OF]->(new:Fact {{id: id}})
 MATCH (s)-[:SUBJECT_OF]->(f:Fact {{type: new.type}})
 WHERE f <> new AND f.valid_until IS NULL AND f.value_key IS NOT NULL
   AND coalesce(f.unit, '') = coalesce(new.unit, '')
+  // Two values one message states don't replace each other; a message dated before a value began can't end it.
+  AND NOT EXISTS {{ (msg)-[:STATES]->(f) }}
+  AND (f.valid_from IS NULL OR f.valid_from <= msg.created_at)
 SET f.valid_until = msg.created_at, f.ended = 'changed', f.ended_by_message = $message_id
 MERGE (f)-[:SUPERSEDED_BY]->(new)
 WITH s, f, null AS t
