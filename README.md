@@ -16,9 +16,9 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("io.github.pramodthe:relate-memory-core:0.2.0")     // desktop JVM, with ai.relatedb:relate:1.4.0
-    implementation("io.github.pramodthe:relate-memory-android:0.2.0")  // or Android (Relate included)
-    implementation("io.github.pramodthe:relate-memory-adk:0.2.0")      // Google ADK for Kotlin
+    implementation("io.github.pramodthe:relate-memory-core:0.2.1")     // desktop JVM, with ai.relatedb:relate:1.4.0
+    implementation("io.github.pramodthe:relate-memory-android:0.2.1")  // or Android (Relate included)
+    implementation("io.github.pramodthe:relate-memory-adk:0.2.1")      // Google ADK for Kotlin
 }
 ```
 

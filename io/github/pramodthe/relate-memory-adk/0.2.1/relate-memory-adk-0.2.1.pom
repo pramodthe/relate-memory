@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <!-- This module was also published with a richer model, Gradle metadata,  -->
+  <!-- which should be used instead. Do not delete the following line which  -->
+  <!-- is to indicate to Gradle or any Gradle module metadata file consumer  -->
+  <!-- that they should prefer consuming it instead. -->
+  <!-- do_not_remove: published-with-gradle-metadata -->
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.github.pramodthe</groupId>
+  <artifactId>relate-memory-adk</artifactId>
+  <version>0.2.1</version>
+  <name>relate-memory-adk</name>
+  <description>relate-memory for Google's Agent Development Kit (ADK) for Kotlin: memory as an ADK memory service.</description>
+  <url>https://github.com/pramodthe/relate-memory</url>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://opensource.org/licenses/MIT</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>pramodthe</id>
+      <url>https://github.com/pramodthe</url>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/pramodthe/relate-memory.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/pramodthe/relate-memory.git</developerConnection>
+    <url>https://github.com/pramodthe/relate-memory</url>
+  </scm>
+  <dependencies>
+    <dependency>
+      <groupId>io.github.pramodthe</groupId>
+      <artifactId>relate-memory-core</artifactId>
+      <version>0.2.1</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.google.adk</groupId>
+      <artifactId>google-adk-kotlin-core-jvm</artifactId>
+      <version>1.6.0</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+      <version>2.4.21</version>
+      <scope>compile</scope>
+    </dependency>
+  </dependencies>
+</project>

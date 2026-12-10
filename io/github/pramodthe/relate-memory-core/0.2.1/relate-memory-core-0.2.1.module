@@ -1,0 +1,164 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.pramodthe",
+    "module": "relate-memory-core",
+    "version": "0.2.1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.7.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "relate-memory-core-0.2.1.jar",
+          "url": "relate-memory-core-0.2.1.jar",
+          "size": 555787,
+          "sha512": "efc37c9e080196ba96a715f4dc926f3a70a0a2c42c90ded7aafbac0b830398a7b6ba5cba15e0f1281afa1a737745363a2f8b56526b36ee236b096d10d16fa67b",
+          "sha256": "47fd89432dd6ccd3fc8fe72ca5accc0ec129d4f17df11d269a608d96d5dd9417",
+          "sha1": "ee2087662dd5692e88a878f827fbbeb80f7fa3d3",
+          "md5": "3f661ef77874bfa5d3efa84baba47105"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "com.squareup.okhttp3",
+          "module": "okhttp",
+          "version": {
+            "requires": "4.12.0"
+          }
+        },
+        {
+          "group": "org.snakeyaml",
+          "module": "snakeyaml-engine",
+          "version": {
+            "requires": "2.9"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "relate-memory-core-0.2.1.jar",
+          "url": "relate-memory-core-0.2.1.jar",
+          "size": 555787,
+          "sha512": "efc37c9e080196ba96a715f4dc926f3a70a0a2c42c90ded7aafbac0b830398a7b6ba5cba15e0f1281afa1a737745363a2f8b56526b36ee236b096d10d16fa67b",
+          "sha256": "47fd89432dd6ccd3fc8fe72ca5accc0ec129d4f17df11d269a608d96d5dd9417",
+          "sha1": "ee2087662dd5692e88a878f827fbbeb80f7fa3d3",
+          "md5": "3f661ef77874bfa5d3efa84baba47105"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "relate-memory-core-0.2.1-sources.jar",
+          "url": "relate-memory-core-0.2.1-sources.jar",
+          "size": 140467,
+          "sha512": "88abd3f20fd9749ab8fb9f67a3e99c8ad1c33c1e7d8a38be207f7b574d4742ae4c7b470f277c9944f944946ab7d1023bbe4bb6b7763ec83426f159384d2c8483",
+          "sha256": "7787754f10ce5fb3a02ef3f56bd1f92cfccb77c755a6e6dd704f2eb06e517c4e",
+          "sha1": "0790c7da88cc1fb9d468a67d045e743844f0fdd0",
+          "md5": "bac52d828e04056b98fdb15c432bee6e"
+        }
+      ]
+    },
+    {
+      "name": "javadocElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "relate-memory-core-0.2.1-javadoc.jar",
+          "url": "relate-memory-core-0.2.1-javadoc.jar",
+          "size": 261,
+          "sha512": "1487e5a20c9e4d74f298e07c42e96a61be11b7a768c3fbc199ee138cd68e1fc2267d1cfe3f11f288acc05df755315344d052cc5f6f751f126ab4fe1caa5125ea",
+          "sha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+          "sha1": "2ad14aed781c4a73ed4dbb421966d408a0a06686",
+          "md5": "f43436d6bec321290f6af228ad602604"
+        }
+      ]
+    }
+  ]
+}
