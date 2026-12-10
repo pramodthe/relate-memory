@@ -97,6 +97,36 @@ MATCH (f:Fact {id: row.id, user_id: $user_id})
 SET f.support = row.left, f.user_support = row.user_left, f.assistant_support = row.assistant_left
 """
 
+# A start these messages gave goes with them. For each fact they stated that other messages still state, whose start
+# came from one of them (its first statement, or the one that brought it back after it ended): a fact one of them
+# brought back is ended again by the message that had ended it, unless a remaining user statement after that ending
+# brings it back (it then starts there); any other starts at its oldest remaining statement. (The ending's kind and its
+# link to the fact that replaced it went when it came back: it ends as 'changed', unlinked.)
+RESET_STARTS = """
+UNWIND $fact_ids AS id
+MATCH (f:Fact {id: id, user_id: $user_id})
+WHERE EXISTS { MATCH (gone:Message) WHERE gone.id IN $message_ids AND gone.created_at = f.valid_from }
+OPTIONAL MATCH (ender:Message {id: f.ended_by_message})
+WITH f, CASE WHEN f.valid_until IS NULL AND NOT ender.id IN $message_ids THEN ender.created_at END AS ended_at
+MATCH (m:Message)-[:STATES]->(f)
+WHERE NOT m.id IN $message_ids
+WITH f, ended_at, collect({day: m.created_at, role: m.role}) AS left
+WITH f, ended_at,
+     reduce(t = null, x IN left | CASE WHEN t IS NULL OR x.day < t THEN x.day ELSE t END) AS oldest,
+     reduce(t = null, x IN [y IN left WHERE ended_at IS NULL OR y.day < ended_at] |
+            CASE WHEN t IS NULL OR x.day < t THEN x.day ELSE t END) AS before,
+     reduce(t = null, x IN [y IN left WHERE ended_at IS NOT NULL AND y.role = 'user' AND y.day >= ended_at] |
+            CASE WHEN t IS NULL OR x.day < t THEN x.day ELSE t END) AS back
+SET f.valid_from = CASE
+      WHEN back IS NOT NULL THEN back
+      WHEN ended_at IS NOT NULL THEN coalesce(before, oldest)
+      WHEN f.valid_until IS NULL OR oldest < f.valid_until THEN oldest
+      ELSE f.valid_from END,
+    f.valid_until = CASE WHEN ended_at IS NOT NULL AND back IS NULL THEN ended_at ELSE f.valid_until END,
+    f.ended = CASE WHEN ended_at IS NOT NULL AND back IS NULL THEN 'changed' ELSE f.ended END
+RETURN f.id AS id
+"""
+
 # Facts these messages ended become current again, unless a fact that replaced
 # them is still stated elsewhere ($dying: the facts about to be removed).
 RESTORE_ENDED_FACTS = """

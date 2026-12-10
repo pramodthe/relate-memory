@@ -318,6 +318,9 @@ class SourceMemory:
 
         - A fact only its parts stated is removed; one other messages also state
           keeps the support of those messages.
+        - A fact other messages also state, whose start its parts gave, starts at
+          its oldest remaining statement; one its parts brought back after it
+          ended is ended again.
         - A fact its parts ended (changed or corrected) is current again, unless
           a fact that replaced it is still stated elsewhere.
         - A preference its parts stated is removed; the one it replaced is current again.
@@ -336,6 +339,7 @@ class SourceMemory:
         kept = [f for f in facts if f["left"] > 0]
         if kept:
             self._db.run(cypher.SET_SUPPORT, user_id=user_id, rows=kept)
+            self._db.run(cypher.RESET_STARTS, user_id=user_id, fact_ids=[f["id"] for f in kept], message_ids=ids)
         restored = self._db.run(cypher.RESTORE_ENDED_FACTS, user_id=user_id, message_ids=ids, dying=dying)
         entities = [r["id"] for r in self._db.run(cypher.ENTITIES_MENTIONED_BY, message_ids=ids)]
         entities += [e for r in self._db.run(cypher.FACT_ENDPOINTS, user_id=user_id, fact_ids=dying) for e in r["ids"]]

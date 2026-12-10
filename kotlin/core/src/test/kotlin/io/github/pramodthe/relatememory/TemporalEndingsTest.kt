@@ -13,7 +13,8 @@ import kotlin.test.assertNull
  * When a fact ends, and when it is current again, with messages learned out of date order (an app learns notes in
  * whatever order it gets to them). Each case is one a real phone's memory got wrong: a receipt's street and city
  * replacing each other, an older note ending a newer fact (ending before it started), an older note bringing an
- * ended fact back with a later start, and a fact's start depending on which of two notes was learned first.
+ * ended fact back with a later start, a fact's start depending on which of two notes was learned first, and a start
+ * (or a coming back) that stayed after the note that gave it was forgotten.
  */
 class TemporalEndingsTest {
     private fun day(m: Int, d: Int): OffsetDateTime = OffsetDateTime.of(2026, m, d, 12, 0, 0, 0, ZoneOffset.UTC)
@@ -110,6 +111,30 @@ class TemporalEndingsTest {
             val hove = m.fact("user", "RESIDES_AT", "Hove")
             assertNull(hove.validUntil)
             assertEquals(day(4, 20).toInstant(), hove.validFrom?.toInstant())
+        }
+    }
+
+    private suspend fun Memory.note(id: String, text: String, at: OffsetDateTime) = addSource(id, text, "alice", kind = "note", createdAt = at)
+
+    @Test fun forgettingTheNoteThatFirstSaidItMovesTheStart(): Unit = runBlocking {
+        memory().use { m ->
+            m.note("a", liveInHove.first, day(1, 10))
+            m.note("b", liveInHove.first, day(3, 2))
+            m.deleteSource("a", "alice")
+            assertEquals(day(3, 2).toInstant(), m.fact("user", "RESIDES_AT", "Hove").validFrom?.toInstant())
+        }
+    }
+
+    @Test fun forgettingTheNoteThatBroughtItBackEndsItAgain(): Unit = runBlocking {
+        memory().use { m ->
+            m.note("a", liveInHove.first, day(1, 10))
+            m.note("b", leftHove.first, day(3, 2))
+            m.note("c", liveInHove.first, day(4, 20))     // back
+            assertNull(m.fact("user", "RESIDES_AT", "Hove").validUntil)
+            m.deleteSource("c", "alice")
+            val hove = m.fact("user", "RESIDES_AT", "Hove")
+            assertEquals(day(3, 2).toInstant(), hove.validUntil?.toInstant(), "ended again")
+            assertEquals(day(1, 10).toInstant(), hove.validFrom?.toInstant())
         }
     }
 }

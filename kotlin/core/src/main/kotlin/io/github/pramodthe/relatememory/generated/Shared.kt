@@ -1558,6 +1558,30 @@ DETACH DELETE p
 MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Source {session_id: ${'$'}session_id})
 SET c.next_position = 0
 """
+    val RESET_STARTS = """
+UNWIND ${'$'}fact_ids AS id
+MATCH (f:Fact {id: id, user_id: ${'$'}user_id})
+WHERE EXISTS { MATCH (gone:Message) WHERE gone.id IN ${'$'}message_ids AND gone.created_at = f.valid_from }
+OPTIONAL MATCH (ender:Message {id: f.ended_by_message})
+WITH f, CASE WHEN f.valid_until IS NULL AND NOT ender.id IN ${'$'}message_ids THEN ender.created_at END AS ended_at
+MATCH (m:Message)-[:STATES]->(f)
+WHERE NOT m.id IN ${'$'}message_ids
+WITH f, ended_at, collect({day: m.created_at, role: m.role}) AS left
+WITH f, ended_at,
+     reduce(t = null, x IN left | CASE WHEN t IS NULL OR x.day < t THEN x.day ELSE t END) AS oldest,
+     reduce(t = null, x IN [y IN left WHERE ended_at IS NULL OR y.day < ended_at] |
+            CASE WHEN t IS NULL OR x.day < t THEN x.day ELSE t END) AS before,
+     reduce(t = null, x IN [y IN left WHERE ended_at IS NOT NULL AND y.role = 'user' AND y.day >= ended_at] |
+            CASE WHEN t IS NULL OR x.day < t THEN x.day ELSE t END) AS back
+SET f.valid_from = CASE
+      WHEN back IS NOT NULL THEN back
+      WHEN ended_at IS NOT NULL THEN coalesce(before, oldest)
+      WHEN f.valid_until IS NULL OR oldest < f.valid_until THEN oldest
+      ELSE f.valid_from END,
+    f.valid_until = CASE WHEN ended_at IS NOT NULL AND back IS NULL THEN ended_at ELSE f.valid_until END,
+    f.ended = CASE WHEN ended_at IS NOT NULL AND back IS NULL THEN 'changed' ELSE f.ended END
+RETURN f.id AS id
+"""
     val RESTORE_ENDED_FACTS = """
 MATCH (old:Fact {user_id: ${'$'}user_id})
 WHERE old.ended_by_message IN ${'$'}message_ids

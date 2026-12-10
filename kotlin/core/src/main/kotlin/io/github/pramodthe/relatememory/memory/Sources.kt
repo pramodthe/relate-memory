@@ -313,6 +313,9 @@ class SourceMemory internal constructor(private val db: Database, private val sh
      *
      * - A fact only its parts stated is removed; one other messages also state
      *   keeps the support of those messages.
+     * - A fact other messages also state, whose start its parts gave, starts at
+     *   its oldest remaining statement; one its parts brought back after it
+     *   ended is ended again.
      * - A fact its parts ended (changed or corrected) is current again, unless
      *   a fact that replaced it is still stated elsewhere.
      * - A preference its parts stated is removed; the one it replaced is current again.
@@ -328,7 +331,10 @@ class SourceMemory internal constructor(private val db: Database, private val sh
         val facts = db.run(Cypher.FACTS_STATED_BY, "user_id" to userId, "message_ids" to ids)
         val dying = facts.filter { (it["left"] as Number).toLong() == 0L }.map { it["id"] as String }
         val kept = facts.filter { (it["left"] as Number).toLong() > 0L }
-        if (kept.isNotEmpty()) db.run(Cypher.SET_SUPPORT, "user_id" to userId, "rows" to kept)
+        if (kept.isNotEmpty()) {
+            db.run(Cypher.SET_SUPPORT, "user_id" to userId, "rows" to kept)
+            db.run(Cypher.RESET_STARTS, "user_id" to userId, "fact_ids" to kept.map { it["id"] as String }, "message_ids" to ids)
+        }
         val restored = db.run(Cypher.RESTORE_ENDED_FACTS, "user_id" to userId, "message_ids" to ids, "dying" to dying)
         val entities = db.run(Cypher.ENTITIES_MENTIONED_BY, "message_ids" to ids).map { it["id"] as String } +
             db.run(Cypher.FACT_ENDPOINTS, "user_id" to userId, "fact_ids" to dying).flatMap { row ->

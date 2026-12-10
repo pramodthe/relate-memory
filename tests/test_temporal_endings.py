@@ -2,7 +2,8 @@
 
 Each case is one a real phone's memory got wrong: a receipt's street and city replacing each other, an older note
 ending a newer fact (ending before it started), an older note bringing an ended fact back with a later start, and a
-fact's start depending on which of two notes was learned first.
+fact's start depending on which of two notes was learned first, and a start (or a coming back) that stayed after the
+note that gave it was forgotten.
 """
 
 from __future__ import annotations
@@ -102,3 +103,24 @@ def test_a_fact_back_after_it_ended_keeps_its_new_start(memory: Memory) -> None:
     hove = one(memory, "user", "RESIDES_AT", "Hove")
     assert hove.valid_until is None
     assert hove.valid_from == day(4, 20)
+
+
+def note(memory: Memory, source_id: str, text: str, at: datetime) -> None:
+    memory.add_source(source_id, text, "alice", kind="note", created_at=at)
+
+
+def test_forgetting_the_note_that_first_said_it_moves_the_start(memory: Memory) -> None:
+    note(memory, "a", LIVE_IN_HOVE[0], day(1, 10))
+    note(memory, "b", LIVE_IN_HOVE[0], day(3, 2))
+    memory.delete_source("a", "alice")
+    assert one(memory, "user", "RESIDES_AT", "Hove").valid_from == day(3, 2)
+
+
+def test_forgetting_the_note_that_brought_it_back_ends_it_again(memory: Memory) -> None:
+    note(memory, "a", LIVE_IN_HOVE[0], day(1, 10))
+    note(memory, "b", LEFT_HOVE[0], day(3, 2))
+    note(memory, "c", LIVE_IN_HOVE[0], day(4, 20))   # back
+    memory.delete_source("c", "alice")
+    hove = one(memory, "user", "RESIDES_AT", "Hove")
+    assert hove.valid_until == day(3, 2)
+    assert hove.valid_from == day(1, 10)
