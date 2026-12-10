@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "relate-memory"
-version = "0.2.0"
+version = "0.2.1"
 description = "Long-term memory for AI agents as a graph in one local Relate file: facts that change over time, traced to the words that said them."
 readme = "README.md"
 license = { file = "LICENSE" }

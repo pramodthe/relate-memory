@@ -8,7 +8,7 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.pramodthe:relate-memory-adk:0.2.0")                    // memory for ADK
+    implementation("io.github.pramodthe:relate-memory-adk:0.2.1")                    // memory for ADK
     implementation("ai.relatedb:relate:1.4.0")                                       // Relate, on a desktop JVM
     implementation("com.google.adk:google-adk-kotlin-integrations-openai:1.6.0")     // an OpenAI-compatible model
 }
