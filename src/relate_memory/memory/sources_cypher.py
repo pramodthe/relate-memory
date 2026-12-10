@@ -23,6 +23,13 @@ c.content_hash AS content_hash, c.created_at AS created_at, c.updated_at AS upda
 # Make or update a source's node: a conversation of this user, marked :Source.
 # Returns nothing if the session belongs to another user (sources.py turns
 # that into an error), as ADD_MESSAGE does.
+# Written last, once every part is saved and marked: a save stopped before it leaves no fingerprint, so the same text
+# saved again counts as new and is saved whole.
+SET_SOURCE_HASH = """
+MATCH (:User {id: $user_id})-[:HAS_CONVERSATION]->(c:Source {session_id: $session_id})
+SET c.content_hash = $content_hash
+"""
+
 SAVE_SOURCE = """
 MERGE (c:Conversation {session_id: $session_id})
   ON CREATE SET c.id = randomUUID(),

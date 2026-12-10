@@ -1560,6 +1560,10 @@ SET c:Source,
     c.updated_at = datetime()
 RETURN c.session_id AS session_id
 """
+    val SET_SOURCE_HASH = """
+MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->(c:Source {session_id: ${'$'}session_id})
+SET c.content_hash = ${'$'}content_hash
+"""
     val SET_SUPPORT = """
 UNWIND ${'$'}rows AS row
 MATCH (f:Fact {id: row.id, user_id: ${'$'}user_id})

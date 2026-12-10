@@ -206,3 +206,30 @@ def test_an_empty_reply_is_asked_again_then_left_to_learn_later() -> None:
         assert facts(memory) == set() and memory.sources("alice")[0].pending == 1
         memory.learn_source("note-1", user_id="alice")
         assert "Anna SIBLING_OF user" in facts(memory) and memory.sources("alice")[0].pending == 0
+
+
+class StopsAt(HashEmbedder):
+    """Fails on a later part's text, as a process killed between two parts would stop the save there."""
+
+    def __init__(self, marker: str) -> None:
+        self.marker = marker
+
+    def embed(self, text: str) -> list[float]:  # noqa: D102
+        if self.marker in text:
+            raise RuntimeError("stopped mid-save")
+        return super().embed(text)
+
+
+def test_a_save_stopped_part_way_is_saved_whole_next_time(tmp_path) -> None:
+    text = " ".join(f"Sentence {i} of the trip note: we walked along the river to the old market." for i in range(1, 61))
+    path = str(tmp_path / "memory.rl")
+    with Memory(path, llm=ScriptedLLM([]), embedder=StopsAt("Sentence 40 ")) as m:
+        with pytest.raises(RuntimeError):
+            m.add_source("note-1", text, user_id="alice", kind="note", extract=False)
+    with Memory(path, llm=ScriptedLLM([]), embedder=HashEmbedder()) as m:
+        again = m.add_source("note-1", text, user_id="alice", kind="note", extract=False)
+        assert len(again.parts) >= 2, "saved whole again, not taken for unchanged"
+        source = m.sources("alice")[0]
+        assert source.parts == len(again.parts)
+        assert source.pending == source.parts
+        assert source.content_hash

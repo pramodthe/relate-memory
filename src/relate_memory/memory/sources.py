@@ -240,7 +240,11 @@ class SourceMemory:
 
         The same text by the same author again changes nothing but the
         details (title, kind, metadata). New text first forgets the old one
-        (see forget), then saves the new parts, not learned from yet.
+        (see forget), then saves the new parts, not learned from yet. The
+        text's fingerprint is written last, so a save stopped part way (the
+        process killed) leaves none: the same text saved again counts as new
+        and is saved whole, instead of a source with missing or unmarked parts
+        that would never be learned.
 
         Returns:
             The source; its new parts (empty if the text didn't change); and what
@@ -255,24 +259,26 @@ class SourceMemory:
             raise ValueError("a source needs a kind, e.g. \"note\"")
         new_hash = content_hash(text, author)
         old = self.get(user_id, source_id)
+        changed = old is None or old.content_hash != new_hash
         removal = None
-        if old is not None and old.content_hash != new_hash:
+        if old is not None and changed:
             removal = self.forget(user_id, source_id)
         saved = self._db.run(
             cypher.SAVE_SOURCE, user_id=user_id, session_id=session_of(user_id, source_id), source_id=source_id, kind=kind,
-            title=title, author=author, created_at=created_at, content_hash=new_hash,
+            title=title, author=author, created_at=created_at, content_hash=None if changed else new_hash,
             metadata=json.dumps(metadata, ensure_ascii=False, sort_keys=True) if metadata else None,
         )
         if not saved:
             raise ValueError(f"source {source_id!r} belongs to another user")
         parts: list[Message] = []
-        if old is None or old.content_hash != new_hash:
+        if changed:
             role = "user" if author is None else "source"
             parts = [
                 self._short_term.add_message(user_id, session_of(user_id, source_id), role, piece, created_at)
                 for piece in split_into_parts(text, part_chars)
             ]
             self.mark_learned([p.id for p in parts], learned=False)
+            self._db.run(cypher.SET_SOURCE_HASH, user_id=user_id, session_id=session_of(user_id, source_id), content_hash=new_hash)
         source = self.get(user_id, source_id)
         assert source is not None
         return source, parts, removal

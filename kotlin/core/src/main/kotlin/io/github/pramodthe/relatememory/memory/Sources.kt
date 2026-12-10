@@ -229,7 +229,11 @@ class SourceMemory internal constructor(private val db: Database, private val sh
      *
      * The same text by the same author again changes nothing but the details
      * (title, kind, metadata). New text first forgets the old one (see
-     * [forget]), then saves the new parts, not learned from yet.
+     * [forget]), then saves the new parts, not learned from yet. The text's
+     * fingerprint is written last, so a save stopped part way (the process
+     * killed) leaves none: the same text saved again counts as new and is saved
+     * whole, instead of a source with missing or unmarked parts that would never
+     * be learned.
      *
      * @return The source; its new parts (empty if the text didn't change); and what
      *     forgetting the old text took out (null if there was no old text).
@@ -257,7 +261,7 @@ class SourceMemory internal constructor(private val db: Database, private val sh
         val saved = db.run(
             Cypher.SAVE_SOURCE,
             "user_id" to userId, "session_id" to sessionId, "source_id" to sourceId, "kind" to kind,
-            "title" to title, "author" to author, "created_at" to createdAt, "content_hash" to newHash,
+            "title" to title, "author" to author, "created_at" to createdAt, "content_hash" to (if (changed) null else newHash),
             "metadata" to metadataJson(metadata),
         )
         if (saved.isEmpty()) throw SecurityException("Source '$sourceId' belongs to another user.")
@@ -265,6 +269,7 @@ class SourceMemory internal constructor(private val db: Database, private val sh
             val role = if (author == null) "user" else "source"
             splitIntoParts(text, partChars).map { shortTerm.addMessage(userId, sessionId, role, it, createdAt) }
                 .also { markLearned(it.map(Message::id), learned = false) }
+                .also { db.run(Cypher.SET_SOURCE_HASH, "user_id" to userId, "session_id" to sessionId, "content_hash" to newHash) }
         } else {
             emptyList()
         }
