@@ -278,6 +278,13 @@ SET states.evidence = coalesce(rel.evidence, states.evidence)
 // mind back). The assistant repeating it doesn't count.
 WITH s, t, f, msg
 CALL (f, msg) {
+  // A statement older than the fact's start moves the start back to it (notes are not always learned in date order),
+  // unless the fact came back after it ended: its start is then when it came back.
+  WITH f, msg WHERE msg.role = 'user' AND msg.created_at < f.valid_from
+    AND NOT (f.valid_until IS NULL AND f.ended_by_message IS NOT NULL)
+  SET f.valid_from = msg.created_at
+}
+CALL (f, msg) {
   // Only a statement made after the fact ended brings it back: one dated before (notes are not always learned in
   // date order) tells of the time it was still true, so it changes nothing.
   WITH f, msg WHERE f.valid_until IS NOT NULL AND msg.role = 'user' AND msg.created_at >= f.valid_until
@@ -345,6 +352,13 @@ MERGE (msg)-[states:STATES]->(f)
 SET states.evidence = coalesce(v.evidence, states.evidence)
 // A value the USER states again is current again ("back to 3:00 PM").
 WITH s, f, msg
+CALL (f, msg) {
+  // A statement older than the fact's start moves the start back to it (notes are not always learned in date order),
+  // unless the fact came back after it ended: its start is then when it came back.
+  WITH f, msg WHERE msg.role = 'user' AND msg.created_at < f.valid_from
+    AND NOT (f.valid_until IS NULL AND f.ended_by_message IS NOT NULL)
+  SET f.valid_from = msg.created_at
+}
 CALL (f, msg) {
   // Only a statement made after the fact ended brings it back: one dated before (notes are not always learned in
   // date order) tells of the time it was still true, so it changes nothing.

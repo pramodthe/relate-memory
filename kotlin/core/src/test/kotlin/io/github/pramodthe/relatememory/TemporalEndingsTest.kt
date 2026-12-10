@@ -12,8 +12,8 @@ import kotlin.test.assertNull
 /**
  * When a fact ends, and when it is current again, with messages learned out of date order (an app learns notes in
  * whatever order it gets to them). Each case is one a real phone's memory got wrong: a receipt's street and city
- * replacing each other, an older note ending a newer fact (ending before it started), and an older note bringing an
- * ended fact back with a later start.
+ * replacing each other, an older note ending a newer fact (ending before it started), an older note bringing an
+ * ended fact back with a later start, and a fact's start depending on which of two notes was learned first.
  */
 class TemporalEndingsTest {
     private fun day(m: Int, d: Int): OffsetDateTime = OffsetDateTime.of(2026, m, d, 12, 0, 0, 0, ZoneOffset.UTC)
@@ -90,6 +90,26 @@ class TemporalEndingsTest {
             m.say(liveInHove.first, day(4, 20))       // said again after it ended: current again
             assertNull(m.fact("user", "RESIDES_AT", "Hove").validUntil)
             assertNotNull(m.fact("user", "RESIDES_AT", "Hove").validFrom)
+        }
+    }
+
+    @Test fun anOlderStatementMovesTheStartBack(): Unit = runBlocking {
+        memory().use { m ->
+            m.say(liveInHove.first, day(3, 2))        // learned first
+            m.say(liveInHove.first, day(1, 10))       // an older note, learned later
+            assertEquals(day(1, 10).toInstant(), m.fact("user", "RESIDES_AT", "Hove").validFrom?.toInstant())
+        }
+    }
+
+    @Test fun aFactBackAfterItEndedKeepsItsNewStart(): Unit = runBlocking {
+        memory().use { m ->
+            m.say(liveInHove.first, day(1, 10))
+            m.say(leftHove.first, day(3, 2))
+            m.say(liveInHove.first, day(4, 20))       // back: current from 20 April
+            m.say(liveInHove.first, day(2, 1))        // an older note: from the time before it ended
+            val hove = m.fact("user", "RESIDES_AT", "Hove")
+            assertNull(hove.validUntil)
+            assertEquals(day(4, 20).toInstant(), hove.validFrom?.toInstant())
         }
     }
 }

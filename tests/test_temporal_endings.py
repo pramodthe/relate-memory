@@ -1,7 +1,8 @@
 """When a fact ends, and when it is current again, with messages learned out of date order.
 
 Each case is one a real phone's memory got wrong: a receipt's street and city replacing each other, an older note
-ending a newer fact (ending before it started), and an older note bringing an ended fact back with a later start.
+ending a newer fact (ending before it started), an older note bringing an ended fact back with a later start, and a
+fact's start depending on which of two notes was learned first.
 """
 
 from __future__ import annotations
@@ -85,3 +86,19 @@ def test_an_older_statement_doesnt_bring_an_ended_fact_back(memory: Memory) -> N
     assert hove.valid_from == day(1, 10)
     say(memory, LIVE_IN_HOVE[0], day(4, 20))    # said again after it ended: current again
     assert one(memory, "user", "RESIDES_AT", "Hove").valid_until is None
+
+
+def test_an_older_statement_moves_the_start_back(memory: Memory) -> None:
+    say(memory, LIVE_IN_HOVE[0], day(3, 2))     # learned first
+    say(memory, LIVE_IN_HOVE[0], day(1, 10))    # an older note, learned later
+    assert one(memory, "user", "RESIDES_AT", "Hove").valid_from == day(1, 10)
+
+
+def test_a_fact_back_after_it_ended_keeps_its_new_start(memory: Memory) -> None:
+    say(memory, LIVE_IN_HOVE[0], day(1, 10))
+    say(memory, LEFT_HOVE[0], day(3, 2))
+    say(memory, LIVE_IN_HOVE[0], day(4, 20))    # back: current from 20 April
+    say(memory, LIVE_IN_HOVE[0], day(2, 1))     # an older note: from the time before it ended
+    hove = one(memory, "user", "RESIDES_AT", "Hove")
+    assert hove.valid_until is None
+    assert hove.valid_from == day(4, 20)
