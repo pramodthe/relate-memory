@@ -341,6 +341,7 @@ class SourceMemory:
             self._db.run(cypher.SET_SUPPORT, user_id=user_id, rows=kept)
             self._db.run(cypher.RESET_STARTS, user_id=user_id, fact_ids=[f["id"] for f in kept], message_ids=ids)
         restored = self._db.run(cypher.RESTORE_ENDED_FACTS, user_id=user_id, message_ids=ids, dying=dying)
+        self._db.run(cypher.CLEAR_PLANNED_ENDS, user_id=user_id, message_ids=ids)
         entities = [r["id"] for r in self._db.run(cypher.ENTITIES_MENTIONED_BY, message_ids=ids)]
         entities += [e for r in self._db.run(cypher.FACT_ENDPOINTS, user_id=user_id, fact_ids=dying) for e in r["ids"]]
         preferences = [r["id"] for r in self._db.run(cypher.PREFERENCES_FROM, user_id=user_id, message_ids=ids)]

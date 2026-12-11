@@ -129,6 +129,14 @@ SET f.valid_from = CASE
 RETURN f.id AS id
 """
 
+# An ending these messages planned (a replacement that starts later) is dropped: the replacement goes with them.
+CLEAR_PLANNED_ENDS = """
+MATCH (f:Fact {user_id: $user_id})
+WHERE f.ends_by_message IN $message_ids
+REMOVE f.ends_at, f.ends_for, f.ends_by_message
+RETURN count(f) AS cleared
+"""
+
 # Facts these messages ended become current again, unless a fact that replaced
 # them is still stated elsewhere ($dying: the facts about to be removed).
 RESTORE_ENDED_FACTS = """

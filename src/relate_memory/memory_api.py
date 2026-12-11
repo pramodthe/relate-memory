@@ -613,6 +613,23 @@ class Memory:
                 getattr(total, name).extend(getattr(update, name))
         return total
 
+    def settle_endings(self, user_id: str) -> int:
+        """End the facts whose planned ending has come.
+
+        A change announced for later ("From 9 January my address will be
+        ...") keeps the old fact current until then; learning a message
+        settles any that are due, and this does it without learning anything
+        (call it when the app starts, say: a day can pass with nothing
+        learned).
+
+        Args:
+            user_id: Whose memory, e.g. "alice".
+
+        Returns:
+            How many facts ended now. 0 if none were due.
+        """
+        return self.client.long_term.entities.settle_endings(user_id)
+
     def delete_source(self, source_id: str, user_id: str) -> SourceRemoval:
         """Delete a source and forget everything that only it taught.
 

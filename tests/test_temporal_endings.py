@@ -167,3 +167,66 @@ def test_forgetting_the_note_that_gave_the_start_takes_it_back(dated: Memory) ->
     assert one(dated, "user", "RESIDES_AT", "Hove").valid_from.date() == day(1, 10).date()
     dated.delete_source("b", "alice")
     assert one(dated, "user", "RESIDES_AT", "Hove").valid_from == day(3, 1)
+
+
+# A move announced for later: the old home stays current until the new one starts (planned endings).
+def _later(year: int) -> tuple:
+    text = f"From 9 January {year} my home will be in Leeds"
+    return (text, {
+        "entities": [entity("user", "PERSON"), entity("Leeds", "LOCATION")],
+        "relations": [dict(fact("user", "RESIDES_AT", "Leeds", text), valid_from=f"{year}-01-09")],
+        "ended": [{"source": "user", "type": "RESIDES_AT", "target": "Hove", "correction": False, "evidence": text}],
+    })
+
+
+TO_LEEDS_LATER = _later(2099)
+TO_LEEDS_PAST = _later(2021)
+
+
+@pytest.fixture
+def moving():
+    with Memory(":memory:", llm=ScriptedLLM([LIVE_IN_HOVE, TO_LEEDS_LATER, TO_LEEDS_PAST]), embedder=HashEmbedder()) as m:
+        yield m
+
+
+def homes(memory: Memory) -> list[str]:
+    return sorted(f.target for f in memory.facts("alice") if f.type == "RESIDES_AT")
+
+
+def test_a_move_announced_for_later_keeps_the_old_home_until_then(moving: Memory) -> None:
+    say(moving, LIVE_IN_HOVE[0], day(3, 2))
+    say(moving, TO_LEEDS_LATER[0], day(11, 20))
+    assert one(moving, "user", "RESIDES_AT", "Hove").valid_until is None
+    assert homes(moving) == ["Hove"]
+
+
+def test_a_planned_ending_ends_the_old_home_on_the_new_ones_first_day(moving: Memory) -> None:
+    say(moving, LIVE_IN_HOVE[0], datetime(2020, 3, 2, 12, tzinfo=timezone.utc))
+    say(moving, TO_LEEDS_PAST[0], datetime(2020, 11, 20, 12, tzinfo=timezone.utc))
+    hove = one(moving, "user", "RESIDES_AT", "Hove")
+    assert hove.valid_until == datetime(2021, 1, 9, tzinfo=timezone.utc)
+    assert hove.ended == "changed"
+    assert hove.replaced_by is not None and "Leeds" in hove.replaced_by
+    assert homes(moving) == ["Leeds"]
+
+
+def test_forgetting_the_note_that_announced_the_move_drops_the_plan(moving: Memory) -> None:
+    note(moving, "a", LIVE_IN_HOVE[0], day(3, 2))
+    note(moving, "b", TO_LEEDS_LATER[0], day(11, 20))
+    moving.delete_source("b", "alice")
+    planned = moving.client.db.run("MATCH (f:Fact) WHERE f.ends_at IS NOT NULL RETURN count(f) AS n")[0]["n"]
+    assert planned == 0
+    assert homes(moving) == ["Hove"]
+
+
+def test_a_home_ended_before_its_replacement_started_is_current_again(moving: Memory) -> None:
+    say(moving, LIVE_IN_HOVE[0], day(3, 2))
+    say(moving, TO_LEEDS_LATER[0], day(11, 20))
+    # As relate-memory 0.3.0 left it: ended the day the later move was said.
+    moving.client.db.run(
+        "MATCH (f:Fact {type: 'RESIDES_AT'})-[:OBJECT]->(:Entity {name: 'Hove'}), (n:Fact {type: 'RESIDES_AT'})-[:OBJECT]->(:Entity {name: 'Leeds'}) "
+        "SET f.valid_until = $at, f.ended = 'changed', f.ended_by_message = f.ends_by_message "
+        "REMOVE f.ends_at, f.ends_for, f.ends_by_message MERGE (f)-[:SUPERSEDED_BY]->(n)", at=day(11, 20))
+    assert homes(moving) == []
+    assert moving.settle_endings("alice") == 0
+    assert homes(moving) == ["Hove"]

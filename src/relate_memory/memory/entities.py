@@ -430,6 +430,26 @@ class EntityMemory:
                 found.setdefault(row["message_id"], []).append(_to_relation(row))
         return found
 
+    def settle_endings(self, user_id: str) -> int:
+        """End the facts whose planned ending has come, and plan the ones ended too early.
+
+        A change whose replacement starts later ("From 9 January my address
+        will be ...") doesn't end the old fact when it's said: the old fact
+        stays current until the replacement starts. This ends it on that day
+        (as changed, linked to its replacement), or drops the plan when the
+        replacement is gone. A fact ended before this existed, by a message
+        whose replacement starts later, is current again with that plan first.
+
+        Args:
+            user_id: Whose memory, e.g. "alice".
+
+        Returns:
+            How many facts ended now. 0 if none were due.
+        """
+        self._db.run(cypher.REPAIR_EARLY_ENDS, user_id=user_id)
+        rows = self._db.run(cypher.SETTLE_ENDINGS, user_id=user_id)
+        return int(rows[0]["settled"]) if rows else 0
+
     def end_facts(
         self,
         message_id: str,

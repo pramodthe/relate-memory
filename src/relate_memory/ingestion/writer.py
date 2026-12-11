@@ -133,6 +133,8 @@ class MemoryWriter:
         update.entity_matches = self.memory.long_term.resolver.resolve_duplicates(
             self.user_id, symmetric=self.extractor.ontology.symmetric_types()
         )
+        # Endings planned for a day that has now come (or just passed while nothing was learned).
+        self.memory.long_term.entities.settle_endings(self.user_id)
         return update
 
     # --- one extraction call ----------------------------------------------------

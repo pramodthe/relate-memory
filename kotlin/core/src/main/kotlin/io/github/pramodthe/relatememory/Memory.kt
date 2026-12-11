@@ -458,6 +458,18 @@ class Memory private constructor(
     }
 
     /**
+     * Ends the facts whose planned ending has come.
+     *
+     * A change announced for later ("From 9 January my address will be ...") keeps the old fact current until then;
+     * learning a message settles any that are due, and this does it without learning anything (call it when the app
+     * starts, say: a day can pass with nothing learned).
+     *
+     * @param userId Whose memory, e.g. "alice".
+     * @return How many facts ended now. 0 if none were due.
+     */
+    suspend fun settleEndings(userId: String): Int = withContext(dispatcher) { client.longTerm.entities.settleEndings(userId) }
+
+    /**
      * Delete a source and forget everything that only it taught.
      *
      * A fact only it stated is removed; a fact it changed or corrected is

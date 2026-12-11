@@ -336,6 +336,7 @@ class SourceMemory internal constructor(private val db: Database, private val sh
             db.run(Cypher.RESET_STARTS, "user_id" to userId, "fact_ids" to kept.map { it["id"] as String }, "message_ids" to ids)
         }
         val restored = db.run(Cypher.RESTORE_ENDED_FACTS, "user_id" to userId, "message_ids" to ids, "dying" to dying)
+        db.run(Cypher.CLEAR_PLANNED_ENDS, "user_id" to userId, "message_ids" to ids)
         val entities = db.run(Cypher.ENTITIES_MENTIONED_BY, "message_ids" to ids).map { it["id"] as String } +
             db.run(Cypher.FACT_ENDPOINTS, "user_id" to userId, "fact_ids" to dying).flatMap { row ->
                 (row["ids"] as List<*>).map { it as String }

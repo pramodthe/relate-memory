@@ -185,4 +185,49 @@ class TemporalEndingsTest {
             assertEquals(day(3, 1).toInstant(), m.fact("user", "RESIDES_AT", "Hove").validFrom?.toInstant())
         }
     }
+
+    // A move announced for later: the old home stays current until the new one starts (planned endings).
+    private fun later(year: Int): Pair<String, Map<String, Any>> {
+        val text = "From 9 January $year my home will be in Leeds"
+        return text to mapOf(
+            "entities" to listOf(entity("user", "PERSON"), entity("Leeds", "LOCATION")),
+            "relations" to listOf(fact("user", "RESIDES_AT", "Leeds", text) + ("valid_from" to "$year-01-09")),
+            "ended" to listOf(mapOf("source" to "user", "type" to "RESIDES_AT", "target" to "Hove", "correction" to false, "evidence" to text)),
+        )
+    }
+    private val toLeedsLater = later(2099)
+    private val toLeedsPast = later(2021)
+    private suspend fun moving() = Memory.open(":memory:", llm = ScriptedLLM(listOf(liveInHove, toLeedsLater, toLeedsPast)),
+        embedder = HashEmbedder(), dispatcher = Dispatchers.Default)
+    private suspend fun Memory.homes() = facts("alice").filter { it.type == "RESIDES_AT" }.map { it.target }.sorted()
+
+    @Test fun aMoveAnnouncedForLaterKeepsTheOldHomeUntilThen(): Unit = runBlocking {
+        moving().use { m ->
+            m.say(liveInHove.first, day(3, 2))
+            m.say(toLeedsLater.first, day(11, 20))
+            assertNull(m.fact("user", "RESIDES_AT", "Hove").validUntil)
+            assertEquals(listOf("Hove"), m.homes())
+        }
+    }
+
+    @Test fun aPlannedEndingEndsTheOldHomeOnTheNewOnesFirstDay(): Unit = runBlocking {
+        moving().use { m ->
+            m.say(liveInHove.first, OffsetDateTime.of(2020, 3, 2, 12, 0, 0, 0, ZoneOffset.UTC))
+            m.say(toLeedsPast.first, OffsetDateTime.of(2020, 11, 20, 12, 0, 0, 0, ZoneOffset.UTC))
+            val hove = m.fact("user", "RESIDES_AT", "Hove")
+            assertEquals(OffsetDateTime.of(2021, 1, 9, 0, 0, 0, 0, ZoneOffset.UTC).toInstant(), hove.validUntil?.toInstant())
+            assertEquals("changed", hove.ended)
+            assertEquals(listOf("Leeds"), m.homes())
+        }
+    }
+
+    @Test fun forgettingTheNoteThatAnnouncedTheMoveDropsThePlan(): Unit = runBlocking {
+        moving().use { m ->
+            m.note("a", liveInHove.first, day(3, 2))
+            m.note("b", toLeedsLater.first, day(11, 20))
+            m.deleteSource("b", "alice")
+            assertEquals(0L, m.client.db.run("MATCH (f:Fact) WHERE f.ends_at IS NOT NULL RETURN count(f) AS n").single()["n"])
+            assertEquals(listOf("Hove"), m.homes())
+        }
+    }
 }

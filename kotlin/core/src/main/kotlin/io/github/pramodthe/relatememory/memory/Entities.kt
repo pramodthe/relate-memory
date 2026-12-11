@@ -366,6 +366,22 @@ class EntityMemory(private val db: Database) {
     }
 
     /**
+     * Ends the facts whose planned ending has come, and plans the ones ended too early.
+     *
+     * A change whose replacement starts later ("From 9 January my address will be ...") doesn't end the old fact when
+     * it's said: the old fact stays current until the replacement starts. This ends it on that day (as changed, linked
+     * to its replacement), or drops the plan when the replacement is gone. A fact ended before this existed, by a
+     * message whose replacement starts later, is current again with that plan first.
+     *
+     * @param userId Whose memory, e.g. "alice".
+     * @return How many facts ended now. 0 if none were due.
+     */
+    fun settleEndings(userId: String): Int {
+        db.run(Cypher.REPAIR_EARLY_ENDS, "user_id" to userId)
+        return (db.run(Cypher.SETTLE_ENDINGS, "user_id" to userId).firstOrNull()?.get("settled") as? Number)?.toInt() ?: 0
+    }
+
+    /**
      * End the facts a user's message changes or corrects. Nothing is deleted.
      *
      * Two ways a fact ends: the message says so ([ended], from the

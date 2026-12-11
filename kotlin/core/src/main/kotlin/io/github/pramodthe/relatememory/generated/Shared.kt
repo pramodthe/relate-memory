@@ -406,10 +406,19 @@ MATCH (a)-[:SUBJECT_OF|OBJECT]-(f:Fact {type: end.type})-[:SUBJECT_OF|OBJECT]-(b
 // A message dated before the fact began can't end it (notes are not always learned in date order): it would end
 // before it started.
 WHERE f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= msg.created_at)
-SET f.valid_until = msg.created_at,
-    f.ended = CASE WHEN end.correction THEN 'corrected' ELSE 'changed' END,
-    f.ended_by_message = ${'$'}message_id
-WITH DISTINCT f, end
+// A change whose replacement starts later ("From 9 January my address will be ...") ends it then, not now: until then
+// it is still true. It's planned (ends_at, ends_for, ends_by_message) and SETTLE_ENDINGS ends it on that day.
+OPTIONAL MATCH (next:Fact {id: end.replaced_by_id})
+WITH msg, end, f, CASE WHEN NOT end.correction AND next IS NOT NULL AND next <> f AND next.valid_from > msg.created_at
+                       THEN next END AS later
+SET f.valid_until = CASE WHEN later IS NULL THEN msg.created_at ELSE f.valid_until END,
+    f.ended = CASE WHEN later IS NOT NULL THEN f.ended WHEN end.correction THEN 'corrected' ELSE 'changed' END,
+    f.ended_by_message = CASE WHEN later IS NULL THEN ${'$'}message_id ELSE f.ended_by_message END,
+    f.ends_at = CASE WHEN later IS NULL THEN f.ends_at ELSE later.valid_from END,
+    f.ends_for = CASE WHEN later IS NULL THEN f.ends_for ELSE later.id END,
+    f.ends_by_message = CASE WHEN later IS NULL THEN f.ends_by_message ELSE ${'$'}message_id END
+WITH DISTINCT f, end, later
+WHERE later IS NULL
 // The new fact the same message gave, if any, replaces it.
 OPTIONAL MATCH (new:Fact {id: end.replaced_by_id})
 FOREACH (_ IN CASE WHEN new IS NULL OR new = f THEN [] ELSE [1] END | MERGE (f)-[:SUPERSEDED_BY]->(new))
@@ -480,7 +489,16 @@ WHERE f <> new AND f.valid_until IS NULL
   AND NOT EXISTS { (msg)-[:STATES]->(f) }
   // A message dated before the fact began can't end it: it would end before it started.
   AND (f.valid_from IS NULL OR f.valid_from <= msg.created_at)
-SET f.valid_until = msg.created_at, f.ended = 'changed', f.ended_by_message = ${'$'}message_id
+// A new value that starts later only plans the ending (see END_FACTS).
+WITH msg, new, s, f, t, new.valid_from > msg.created_at AS later
+SET f.valid_until = CASE WHEN later THEN f.valid_until ELSE msg.created_at END,
+    f.ended = CASE WHEN later THEN f.ended ELSE 'changed' END,
+    f.ended_by_message = CASE WHEN later THEN f.ended_by_message ELSE ${'$'}message_id END,
+    f.ends_at = CASE WHEN later THEN new.valid_from ELSE f.ends_at END,
+    f.ends_for = CASE WHEN later THEN new.id ELSE f.ends_for END,
+    f.ends_by_message = CASE WHEN later THEN ${'$'}message_id ELSE f.ends_by_message END
+WITH s, f, t, new, later
+WHERE NOT later
 MERGE (f)-[:SUPERSEDED_BY]->(new)
 WITH s, f, t
 
@@ -661,6 +679,15 @@ LIMIT ${'$'}limit
 m.id AS id, m.role AS role, m.content AS content,
 m.position AS position, m.created_at AS created_at
 """
+    val REPAIR_EARLY_ENDS = """
+MATCH (f:Fact {user_id: ${'$'}user_id})-[r:SUPERSEDED_BY]->(next:Fact)
+WHERE f.ended = 'changed' AND f.valid_until IS NOT NULL AND next.valid_from > f.valid_until
+  AND EXISTS { MATCH (m:Message {id: f.ended_by_message})-[:STATES]->(next) }
+SET f.ends_at = next.valid_from, f.ends_for = next.id, f.ends_by_message = f.ended_by_message,
+    f.valid_until = null, f.ended = null, f.ended_by_message = null
+DELETE r
+RETURN count(DISTINCT f) AS repaired
+"""
     val REPLACED_BY = """
 CALL (f) {
   OPTIONAL MATCH (ns:Entity)-[:SUBJECT_OF]->(nf:Fact)<-[:SUPERSEDED_BY]-(f)
@@ -695,6 +722,22 @@ CALL (e) {
 }
 RETURN e.name AS name, e.type AS type, facts, fact_ids, score
 ORDER BY score DESC
+"""
+    val SETTLE_ENDINGS = """
+MATCH (f:Fact {user_id: ${'$'}user_id})
+WHERE f.ends_at IS NOT NULL AND f.valid_until IS NULL AND f.ends_at <= datetime()
+OPTIONAL MATCH (next:Fact {id: f.ends_for})
+WITH f, next, next IS NOT NULL AND next.valid_until IS NULL AS due
+SET f.valid_until = CASE WHEN due THEN f.ends_at ELSE f.valid_until END,
+    f.ended = CASE WHEN due THEN 'changed' ELSE f.ended END,
+    f.ended_by_message = CASE WHEN due THEN f.ends_by_message ELSE f.ended_by_message END
+REMOVE f.ends_at, f.ends_for, f.ends_by_message
+WITH f, next, due
+CALL (f, next, due) {
+  WITH f, next WHERE due
+  MERGE (f)-[:SUPERSEDED_BY]->(next)
+}
+RETURN count(f) AS settled
 """
 }
 
@@ -1464,6 +1507,12 @@ ORDER BY p.valid_from, p.id
 
 /** From the Python module `relate_memory.memory.sources_cypher`. */
 internal object SourcesCypher {
+    val CLEAR_PLANNED_ENDS = """
+MATCH (f:Fact {user_id: ${'$'}user_id})
+WHERE f.ends_by_message IN ${'$'}message_ids
+REMOVE f.ends_at, f.ends_for, f.ends_by_message
+RETURN count(f) AS cleared
+"""
     val DELETE_FACTS = """
 UNWIND ${'$'}fact_ids AS id
 MATCH (f:Fact {id: id, user_id: ${'$'}user_id})

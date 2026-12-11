@@ -107,6 +107,8 @@ class MemoryWriter(
             }
         }
         val matches = memory.longTerm.resolver.resolveDuplicates(userId, symmetric = ontology.symmetricTypes())
+        // Endings planned for a day that has now come (or just passed while nothing was learned).
+        memory.longTerm.entities.settleEndings(userId)
         return MemoryUpdate(linked, relations, changes, matches, errors, dropped, unsupported, ended)
     }
 
