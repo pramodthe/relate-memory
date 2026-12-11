@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "io.github.pramodthe"
-version = "0.2.1"
+version = "0.3.0"
 
 description = "Long-term memory for AI agents as a graph in one local Relate file (Kotlin, JVM and Android)."
 
