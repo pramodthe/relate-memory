@@ -58,8 +58,8 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.pramodthe:relate-memory-android:0.3.0")             // memory, with Relate for Android
-    implementation("io.github.pramodthe:relate-memory-adk:0.3.0")                 // memory for Google ADK
+    implementation("io.github.pramodthe:relate-memory-android:0.3.1")             // memory, with Relate for Android
+    implementation("io.github.pramodthe:relate-memory-adk:0.3.1")                 // memory for Google ADK
     implementation("com.google.adk:google-adk-kotlin-integrations-openai:1.6.0")  // an OpenAI-compatible model
 
     val composeBom = platform("androidx.compose:compose-bom:2026.11.01")

@@ -17,7 +17,7 @@ the same Cypher queries and the same prompts, so they behave alike and share
 memory files.
 
 ```bash
-pip install "relate-memory @ git+https://github.com/pramodthe/relate-memory@v0.3.0"
+pip install "relate-memory @ git+https://github.com/pramodthe/relate-memory@v0.3.1"
 ```
 
 ```python
@@ -30,7 +30,7 @@ with Memory("memory.rl") as memory:                      # uses OPENAI_API_KEY
 
 ```kotlin
 // repositories: maven("https://raw.githubusercontent.com/pramodthe/relate-memory/maven")
-// dependencies: implementation("io.github.pramodthe:relate-memory-android:0.3.0")
+// dependencies: implementation("io.github.pramodthe:relate-memory-android:0.3.1")
 val memory = Memory.open(path, llm = OpenAICompatibleLLM("gpt-4o-mini", key), embedder = OpenAIEmbedder(apiKey = key))
 memory.add("My sister Anna recommended Hotel Granvia in Kyoto.", userId = "alice")
 println(memory.getContext("Which hotel did my sister recommend?", userId = "alice"))
@@ -122,8 +122,8 @@ Python 3.10 or newer (3.11+ for Google ADK). From GitHub (no PyPI needed), at
 a release tag:
 
 ```bash
-pip install "relate-memory @ git+https://github.com/pramodthe/relate-memory@v0.3.0"
-pip install "relate-memory[adk] @ git+https://github.com/pramodthe/relate-memory@v0.3.0"   # with Google ADK
+pip install "relate-memory @ git+https://github.com/pramodthe/relate-memory@v0.3.1"
+pip install "relate-memory[adk] @ git+https://github.com/pramodthe/relate-memory@v0.3.1"   # with Google ADK
 ```
 
 Each [GitHub release](https://github.com/pramodthe/relate-memory/releases) also
@@ -369,8 +369,8 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("io.github.pramodthe:relate-memory-android:0.3.0") // Android, Relate included
-    implementation("io.github.pramodthe:relate-memory-adk:0.3.0")     // with Google ADK
+    implementation("io.github.pramodthe:relate-memory-android:0.3.1") // Android, Relate included
+    implementation("io.github.pramodthe:relate-memory-adk:0.3.1")     // with Google ADK
 }
 ```
 

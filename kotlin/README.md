@@ -10,7 +10,7 @@ both. Relate has no official Android build yet, so it is built from source
 
 ## Install
 
-Three packages (Java 21), group `io.github.pramodthe`, version `0.3.0`:
+Three packages (Java 21), group `io.github.pramodthe`, version `0.3.1`:
 
 | Package | What it is |
 |---|---|
@@ -36,12 +36,12 @@ Then, in the app's `build.gradle.kts`:
 ```kotlin
 dependencies {
     // A desktop or server JVM:
-    implementation("io.github.pramodthe:relate-memory-core:0.3.0")
+    implementation("io.github.pramodthe:relate-memory-core:0.3.1")
     implementation("ai.relatedb:relate:1.4.0")
     // Or an Android app (no separate Relate):
-    implementation("io.github.pramodthe:relate-memory-android:0.3.0")
+    implementation("io.github.pramodthe:relate-memory-android:0.3.1")
     // With Google ADK, add:
-    implementation("io.github.pramodthe:relate-memory-adk:0.3.0")
+    implementation("io.github.pramodthe:relate-memory-adk:0.3.1")
 }
 ```
 

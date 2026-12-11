@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "io.github.pramodthe"
-version = "0.3.0"
+version = "0.3.1"
 
 description = "relate-memory for Android: relate-memory-core with Relate built for Android (arm64, Android 12+)."
 

@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "io.github.pramodthe"
-version = "0.3.0"
+version = "0.3.1"
 
 description = "relate-memory for Google's Agent Development Kit (ADK) for Kotlin: memory as an ADK memory service."
 
