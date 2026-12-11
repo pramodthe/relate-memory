@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * When a fact ends, and when it is current again, with messages learned out of date order (an app learns notes in
@@ -135,6 +136,53 @@ class TemporalEndingsTest {
             val hove = m.fact("user", "RESIDES_AT", "Hove")
             assertEquals(day(3, 2).toInstant(), hove.validUntil?.toInstant(), "ended again")
             assertEquals(day(1, 10).toInstant(), hove.validFrom?.toInstant())
+        }
+    }
+
+    // A start the message itself gives ("From 9 January ..."), in 2099 so it stays in the future.
+    private val fromLater = "From 9 January 2099 my home will be in Hove" to mapOf(
+        "entities" to listOf(entity("user", "PERSON"), entity("Hove", "LOCATION")),
+        "relations" to listOf(fact("user", "RESIDES_AT", "Hove", "From 9 January 2099 my home will be in Hove") + ("valid_from" to "2099-01-09")),
+    )
+    private val sinceJanuary = "I've lived in Hove since 10 January" to mapOf(
+        "entities" to listOf(entity("user", "PERSON"), entity("Hove", "LOCATION")),
+        "relations" to listOf(fact("user", "RESIDES_AT", "Hove", "I've lived in Hove since 10 January") + ("valid_from" to "2026-01-10")),
+    )
+    private suspend fun dated() = Memory.open(":memory:", llm = ScriptedLLM(listOf(liveInHove, fromLater, sinceJanuary)),
+        embedder = HashEmbedder(), dispatcher = Dispatchers.Default)
+
+    @Test fun aStartTheMessageGivesIsKeptAndIsntCurrentYet(): Unit = runBlocking {
+        dated().use { m ->
+            m.say(fromLater.first, day(11, 20))
+            assertEquals(OffsetDateTime.of(2099, 1, 9, 0, 0, 0, 0, ZoneOffset.UTC).toInstant(), m.fact("user", "RESIDES_AT", "Hove").validFrom?.toInstant())
+            assertTrue(m.facts("alice").none { it.target == "Hove" }, "not current before it starts")
+        }
+    }
+
+    @Test fun aLaterGivenStartDoesntMoveAnEarlierOne(): Unit = runBlocking {
+        dated().use { m ->
+            m.say(liveInHove.first, day(3, 2))
+            m.say(fromLater.first, day(11, 20))
+            assertEquals(day(3, 2).toInstant(), m.fact("user", "RESIDES_AT", "Hove").validFrom?.toInstant())
+            assertTrue(m.facts("alice").any { it.target == "Hove" })
+        }
+    }
+
+    @Test fun anOlderUndatedStatementMovesAGivenStartBack(): Unit = runBlocking {
+        dated().use { m ->
+            m.say(fromLater.first, day(11, 20))
+            m.say(liveInHove.first, day(12, 1))       // said as true on 1 December
+            assertEquals(day(12, 1).toInstant(), m.fact("user", "RESIDES_AT", "Hove").validFrom?.toInstant())
+        }
+    }
+
+    @Test fun forgettingTheNoteThatGaveTheStartTakesItBack(): Unit = runBlocking {
+        dated().use { m ->
+            m.note("a", liveInHove.first, day(3, 1))
+            m.note("b", sinceJanuary.first, day(3, 10))    // says since 10 January
+            assertEquals(day(1, 10).toLocalDate(), m.fact("user", "RESIDES_AT", "Hove").validFrom?.toLocalDate())
+            m.deleteSource("b", "alice")
+            assertEquals(day(3, 1).toInstant(), m.fact("user", "RESIDES_AT", "Hove").validFrom?.toInstant())
         }
     }
 }

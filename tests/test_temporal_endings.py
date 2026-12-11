@@ -124,3 +124,46 @@ def test_forgetting_the_note_that_brought_it_back_ends_it_again(memory: Memory) 
     hove = one(memory, "user", "RESIDES_AT", "Hove")
     assert hove.valid_until == day(3, 2)
     assert hove.valid_from == day(1, 10)
+
+
+FROM_LATER = ("From 9 January 2099 my home will be in Hove", {
+    "entities": [entity("user", "PERSON"), entity("Hove", "LOCATION")],
+    "relations": [dict(fact("user", "RESIDES_AT", "Hove", "From 9 January 2099 my home will be in Hove"), valid_from="2099-01-09")],
+})
+SINCE_JANUARY = ("I've lived in Hove since 10 January", {
+    "entities": [entity("user", "PERSON"), entity("Hove", "LOCATION")],
+    "relations": [dict(fact("user", "RESIDES_AT", "Hove", "I've lived in Hove since 10 January"), valid_from="2026-01-10")],
+})
+
+
+@pytest.fixture
+def dated():
+    with Memory(":memory:", llm=ScriptedLLM([LIVE_IN_HOVE, FROM_LATER, SINCE_JANUARY]), embedder=HashEmbedder()) as m:
+        yield m
+
+
+def test_a_start_the_message_gives_is_kept_and_isnt_current_yet(dated: Memory) -> None:
+    say(dated, FROM_LATER[0], day(11, 20))
+    assert one(dated, "user", "RESIDES_AT", "Hove").valid_from == datetime(2099, 1, 9, tzinfo=timezone.utc)
+    assert not any(f.target == "Hove" for f in dated.facts("alice"))
+
+
+def test_a_later_given_start_doesnt_move_an_earlier_one(dated: Memory) -> None:
+    say(dated, LIVE_IN_HOVE[0], day(3, 2))
+    say(dated, FROM_LATER[0], day(11, 20))
+    assert one(dated, "user", "RESIDES_AT", "Hove").valid_from == day(3, 2)
+    assert any(f.target == "Hove" for f in dated.facts("alice"))
+
+
+def test_an_older_undated_statement_moves_a_given_start_back(dated: Memory) -> None:
+    say(dated, FROM_LATER[0], day(11, 20))
+    say(dated, LIVE_IN_HOVE[0], day(12, 1))
+    assert one(dated, "user", "RESIDES_AT", "Hove").valid_from == day(12, 1)
+
+
+def test_forgetting_the_note_that_gave_the_start_takes_it_back(dated: Memory) -> None:
+    note(dated, "a", LIVE_IN_HOVE[0], day(3, 1))
+    note(dated, "b", SINCE_JANUARY[0], day(3, 10))
+    assert one(dated, "user", "RESIDES_AT", "Hove").valid_from.date() == day(1, 10).date()
+    dated.delete_source("b", "alice")
+    assert one(dated, "user", "RESIDES_AT", "Hove").valid_from == day(3, 1)

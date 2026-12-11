@@ -106,6 +106,7 @@ RESET_STARTS = """
 UNWIND $fact_ids AS id
 MATCH (f:Fact {id: id, user_id: $user_id})
 WHERE EXISTS { MATCH (gone:Message) WHERE gone.id IN $message_ids AND gone.created_at = f.valid_from }
+   OR f.dated_by IN $message_ids
 OPTIONAL MATCH (ender:Message {id: f.ended_by_message})
 WITH f, CASE WHEN f.valid_until IS NULL AND NOT ender.id IN $message_ids THEN ender.created_at END AS ended_at
 MATCH (m:Message)-[:STATES]->(f)
@@ -123,7 +124,8 @@ SET f.valid_from = CASE
       WHEN f.valid_until IS NULL OR oldest < f.valid_until THEN oldest
       ELSE f.valid_from END,
     f.valid_until = CASE WHEN ended_at IS NOT NULL AND back IS NULL THEN ended_at ELSE f.valid_until END,
-    f.ended = CASE WHEN ended_at IS NOT NULL AND back IS NULL THEN 'changed' ELSE f.ended END
+    f.ended = CASE WHEN ended_at IS NOT NULL AND back IS NULL THEN 'changed' ELSE f.ended END,
+    f.dated_by = CASE WHEN f.dated_by IN $message_ids THEN null ELSE f.dated_by END
 RETURN f.id AS id
 """
 

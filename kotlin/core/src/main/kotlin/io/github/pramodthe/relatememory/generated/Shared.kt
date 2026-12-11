@@ -258,8 +258,11 @@ WITH u, rel, msg, CASE WHEN flip THEN t ELSE s END AS s, CASE WHEN flip THEN s E
 // One Fact node per (subject, type, object). MERGE on the whole path: s and t
 // are already found, so only a missing Fact and its two links get created.
 MERGE (s)-[:SUBJECT_OF]->(f:Fact {type: rel.type})-[:OBJECT]->(t)
+  // It starts when the message says ("From 9 January my address will be ..."), else on the message's date; the
+  // message that gave a start is kept (dated_by), so forgetting it takes the start back.
   ON CREATE SET f.id = randomUUID(), f.user_id = u.id,
-                f.created_at = datetime(), f.valid_from = msg.created_at,
+                f.created_at = datetime(), f.valid_from = coalesce(datetime(rel.valid_from), msg.created_at),
+                f.dated_by = CASE WHEN rel.valid_from IS NULL THEN null ELSE msg.id END,
                 f.support = 0, f.user_support = 0, f.assistant_support = 0,
                 f.confidence = rel.confidence
 
@@ -276,19 +279,22 @@ SET states.evidence = coalesce(rel.evidence, states.evidence)
 
 // An ended fact the USER states again is current again (they changed their
 // mind back). The assistant repeating it doesn't count.
-WITH s, t, f, msg
-CALL (f, msg) {
+WITH s, t, f, msg, rel
+CALL (f, msg, rel) {
   // A statement older than the fact's start moves the start back to it (notes are not always learned in date order),
-  // unless the fact came back after it ended: its start is then when it came back.
-  WITH f, msg WHERE msg.role = 'user' AND msg.created_at < f.valid_from
+  // unless the fact came back after it ended: its start is then when it came back. A start the message itself gives
+  // counts instead of its date, and only ever moves the start back: "From 9 January" doesn't make a fact true now
+  // start later.
+  WITH f, msg, coalesce(datetime(rel.valid_from), msg.created_at) AS start WHERE msg.role = 'user' AND start < f.valid_from
     AND NOT (f.valid_until IS NULL AND f.ended_by_message IS NOT NULL)
-  SET f.valid_from = msg.created_at
+  SET f.valid_from = start, f.dated_by = CASE WHEN rel.valid_from IS NULL THEN null ELSE msg.id END
 }
-CALL (f, msg) {
+CALL (f, msg, rel) {
   // Only a statement made after the fact ended brings it back: one dated before (notes are not always learned in
   // date order) tells of the time it was still true, so it changes nothing.
-  WITH f, msg WHERE f.valid_until IS NOT NULL AND msg.role = 'user' AND msg.created_at >= f.valid_until
-  SET f.valid_from = msg.created_at, f.valid_until = null, f.ended = null
+  WITH f, msg, rel WHERE f.valid_until IS NOT NULL AND msg.role = 'user' AND msg.created_at >= f.valid_until
+  SET f.valid_from = coalesce(datetime(rel.valid_from), msg.created_at), f.valid_until = null, f.ended = null,
+      f.dated_by = CASE WHEN rel.valid_from IS NULL THEN null ELSE msg.id END
   WITH f
   OPTIONAL MATCH (f)-[old:SUPERSEDED_BY]->(:Fact)
   DELETE old
@@ -377,6 +383,7 @@ f.user_support AS user_support, f.assistant_support AS assistant_support,
 f.valid_from AS valid_from, f.valid_until AS valid_until, f.ended AS ended
 
 """
+    val CURRENT = """f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= datetime())"""
     val DELETE_UNMENTIONED_ENTITIES = """
 MATCH (e:Entity {user_id: ${'$'}user_id})
 WHERE NOT ()-[:MENTIONS]->(e) AND NOT (e)-[:MERGED_INTO]->()
@@ -585,7 +592,7 @@ OPTIONAL MATCH (n)-[:MERGED_INTO]->(kept:Entity)
 WITH DISTINCT coalesce(kept, n) AS e
 
 MATCH (e)-[:SUBJECT_OF|OBJECT]-(f:Fact)
-WHERE f.valid_until IS NULL OR ${'$'}include_ended
+WHERE (f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= datetime())) OR ${'$'}include_ended
 
 MATCH (s:Entity)-[:SUBJECT_OF]->(f)
 OPTIONAL MATCH (f)-[:OBJECT]->(t:Entity)
@@ -603,7 +610,7 @@ f.confidence AS confidence, f.support AS support,
 f.user_support AS user_support, f.assistant_support AS assistant_support,
 f.valid_from AS valid_from, f.valid_until AS valid_until, f.ended AS ended
 , replaced_by
-ORDER BY f.valid_until IS NOT NULL, f.valid_until DESC, f.user_support DESC, f.support DESC, f.confidence DESC
+ORDER BY NOT (f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= datetime())), f.valid_until DESC, f.user_support DESC, f.support DESC, f.confidence DESC
 """
     val GET_FACTS_STATED_IN = """
 MATCH (m:Message)-[:STATES]->(f:Fact)
@@ -628,7 +635,7 @@ ORDER BY name
 """
     val GET_USER_FACTS = """
 MATCH (:Entity {user_id: ${'$'}user_id})-[:SUBJECT_OF]->(f:Fact)
-WHERE f.valid_until IS NULL OR ${'$'}include_ended
+WHERE (f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= datetime())) OR ${'$'}include_ended
 WITH DISTINCT f
 
 MATCH (s:Entity)-[:SUBJECT_OF]->(f)
@@ -647,7 +654,7 @@ f.confidence AS confidence, f.support AS support,
 f.user_support AS user_support, f.assistant_support AS assistant_support,
 f.valid_from AS valid_from, f.valid_until AS valid_until, f.ended AS ended
 , replaced_by
-ORDER BY f.valid_until IS NOT NULL, f.valid_until DESC, f.updated_at DESC
+ORDER BY NOT (f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= datetime())), f.valid_until DESC, f.updated_at DESC
 LIMIT ${'$'}limit
 """
     val MESSAGE_COLUMNS = """
@@ -1148,7 +1155,7 @@ MATCH (:User {id: ${'$'}user_id})-[:HAS_TRACE]->(t:ReasoningTrace {id: ${'$'}tra
 MATCH (s:Entity)-[:SUBJECT_OF]->(f)
 OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)
 RETURN DISTINCT s.name + ' ' + f.type + ' ' + coalesce(o.name, f.value_text) AS fact,
-       f.valid_until IS NULL AS current
+       f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= datetime()) AS current
 ORDER BY fact
 """
     val FACT_COLUMNS = """
@@ -1377,7 +1384,7 @@ DETACH DELETE u
 internal object GraphViewCypher {
     val FACTS = """
 MATCH (s:Entity {user_id: ${'$'}user_id})-[subject:SUBJECT_OF]->(f:Fact)
-WHERE ${'$'}include_ended OR f.valid_until IS NULL
+WHERE ${'$'}include_ended OR (f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= datetime()))
 OPTIONAL MATCH (f)-[object:OBJECT]->(o:Entity)
 OPTIONAL MATCH (f)-[replaced:SUPERSEDED_BY]->(newer:Fact)
 WHERE ${'$'}include_ended
@@ -1386,7 +1393,7 @@ LIMIT ${'$'}limit
 """
     val MESSAGES = """
 MATCH (:User {id: ${'$'}user_id})-[:HAS_CONVERSATION]->()-[:HAS_MESSAGE]->(m:Message)-[states:STATES]->(f:Fact)
-WHERE ${'$'}include_ended OR f.valid_until IS NULL
+WHERE ${'$'}include_ended OR (f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= datetime()))
 RETURN m, states, f
 LIMIT ${'$'}limit
 """
@@ -1562,6 +1569,7 @@ SET c.next_position = 0
 UNWIND ${'$'}fact_ids AS id
 MATCH (f:Fact {id: id, user_id: ${'$'}user_id})
 WHERE EXISTS { MATCH (gone:Message) WHERE gone.id IN ${'$'}message_ids AND gone.created_at = f.valid_from }
+   OR f.dated_by IN ${'$'}message_ids
 OPTIONAL MATCH (ender:Message {id: f.ended_by_message})
 WITH f, CASE WHEN f.valid_until IS NULL AND NOT ender.id IN ${'$'}message_ids THEN ender.created_at END AS ended_at
 MATCH (m:Message)-[:STATES]->(f)
@@ -1579,7 +1587,8 @@ SET f.valid_from = CASE
       WHEN f.valid_until IS NULL OR oldest < f.valid_until THEN oldest
       ELSE f.valid_from END,
     f.valid_until = CASE WHEN ended_at IS NOT NULL AND back IS NULL THEN ended_at ELSE f.valid_until END,
-    f.ended = CASE WHEN ended_at IS NOT NULL AND back IS NULL THEN 'changed' ELSE f.ended END
+    f.ended = CASE WHEN ended_at IS NOT NULL AND back IS NULL THEN 'changed' ELSE f.ended END,
+    f.dated_by = CASE WHEN f.dated_by IN ${'$'}message_ids THEN null ELSE f.dated_by END
 RETURN f.id AS id
 """
     val RESTORE_ENDED_FACTS = """

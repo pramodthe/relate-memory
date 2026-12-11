@@ -209,7 +209,7 @@ MATCH (:User {id: $user_id})-[:HAS_TRACE]->(t:ReasoningTrace {id: $trace_id})
 MATCH (s:Entity)-[:SUBJECT_OF]->(f)
 OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)
 RETURN DISTINCT s.name + ' ' + f.type + ' ' + coalesce(o.name, f.value_text) AS fact,
-       f.valid_until IS NULL AS current
+       f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= datetime()) AS current
 ORDER BY fact
 """
 

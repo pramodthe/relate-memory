@@ -10,7 +10,7 @@ query starts from this user's own nodes, so no other user's memory appears.
 # when asked, with the newer fact that replaced them.
 FACTS = """
 MATCH (s:Entity {user_id: $user_id})-[subject:SUBJECT_OF]->(f:Fact)
-WHERE $include_ended OR f.valid_until IS NULL
+WHERE $include_ended OR (f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= datetime()))
 OPTIONAL MATCH (f)-[object:OBJECT]->(o:Entity)
 OPTIONAL MATCH (f)-[replaced:SUPERSEDED_BY]->(newer:Fact)
 WHERE $include_ended
@@ -32,7 +32,7 @@ LIMIT $limit
 # The messages that stated the facts drawn: (:Message)-[:STATES]->(:Fact).
 MESSAGES = """
 MATCH (:User {id: $user_id})-[:HAS_CONVERSATION]->()-[:HAS_MESSAGE]->(m:Message)-[states:STATES]->(f:Fact)
-WHERE $include_ended OR f.valid_until IS NULL
+WHERE $include_ended OR (f.valid_until IS NULL AND (f.valid_from IS NULL OR f.valid_from <= datetime()))
 RETURN m, states, f
 LIMIT $limit
 """

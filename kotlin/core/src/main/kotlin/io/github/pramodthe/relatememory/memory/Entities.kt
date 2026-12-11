@@ -237,6 +237,7 @@ class EntityMemory(private val db: Database) {
             mapOf(
                 "source" to it.source, "type" to type, "target" to it.target,
                 "confidence" to it.confidence, "evidence" to it.evidence, "symmetric" to (type in symmetric),
+                "valid_from" to it.validFrom?.toString(),
             )
         }
         if (cleaned.isEmpty()) return emptyList()

@@ -216,7 +216,8 @@ fun parseExtraction(
         if (kind.isEmpty() || source == null || target == null) continue
         val sourceType = typeOf[source.lowercase()] ?: continue
         val targetType = typeOf[target.lowercase()] ?: continue
-        val relation = Relation(source, kind, target, confidence = confidence(item["confidence"]), evidence = text(item["evidence"]))
+        val relation = Relation(source, kind, target, confidence = confidence(item["confidence"]), evidence = text(item["evidence"]),
+            validFrom = moment(item["valid_from"]))
         if (text != null && !supportedBy(relation.evidence, text)) {
             unsupported += relation.toString()
             continue
@@ -380,6 +381,17 @@ private fun pyStr(value: JsonPrimitive): String = when (value.booleanOrNull) {
     true -> "True"
     false -> "False"
     null -> value.content
+}
+
+/**
+ * A fact's start the extraction gives ("2027-01-09", or a full ISO time), in UTC; null if none or unreadable. It is the
+ * start the message itself says ("From 9 January my address will be ..."), not the message's date.
+ */
+private fun moment(value: JsonElement?): java.time.OffsetDateTime? {
+    val t = text(value) ?: return null
+    return runCatching { java.time.OffsetDateTime.parse(t.replace("Z", "+00:00")) }.getOrNull()
+        ?: runCatching { java.time.LocalDateTime.parse(t).atOffset(java.time.ZoneOffset.UTC) }.getOrNull()
+        ?: runCatching { java.time.LocalDate.parse(t).atStartOfDay().atOffset(java.time.ZoneOffset.UTC) }.getOrNull()
 }
 
 private fun confidence(value: JsonElement?): Double {

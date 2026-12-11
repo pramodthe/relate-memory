@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from relate_memory.providers.llm import LLM
@@ -211,7 +211,7 @@ def parse_extraction(
         if not (kind and source and target and source.lower() in type_of and target.lower() in type_of):
             continue
         relation = Relation(source, kind, target, confidence=_confidence(item.get("confidence")),
-                            evidence=_text(item.get("evidence")))
+                            evidence=_text(item.get("evidence")), valid_from=_moment(item.get("valid_from")))
         if text is not None and not supported_by(relation.evidence, text):
             unsupported.append(f"{relation}")
             continue
@@ -349,6 +349,21 @@ def _text(value: Any) -> str | None:
         return None
     text = str(value).strip()
     return text if text and text.lower() != "null" else None
+
+
+def _moment(value: Any) -> datetime | None:
+    """Return a fact's start the extraction gives ("2027-01-09", or a full ISO time), in UTC; None if none or unreadable.
+
+    It is the start the message itself says ("From 9 January my address will be ..."), not the message's date.
+    """
+    text = _text(value)
+    if not text:
+        return None
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
 def _confidence(value: Any) -> float:

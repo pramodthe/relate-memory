@@ -231,7 +231,8 @@ class EntityMemory:
                 continue  # the same symmetric fact, said the other way round in this message
             said.add((kind, *ends))
             cleaned.append({"source": r.source, "type": kind, "target": r.target, "confidence": r.confidence,
-                            "evidence": r.evidence, "symmetric": kind in symmetric})
+                            "evidence": r.evidence, "symmetric": kind in symmetric,
+                            "valid_from": r.valid_from.isoformat() if r.valid_from else None})
         if not cleaned:
             return []
         rows = self._db.run(cypher.ADD_FACTS, message_id=message_id, relations=cleaned)
